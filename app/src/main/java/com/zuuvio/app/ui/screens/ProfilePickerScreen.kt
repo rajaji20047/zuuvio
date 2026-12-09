@@ -1,5 +1,6 @@
 package com.zuuvio.app.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,9 +43,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zuuvio.app.R
 import com.zuuvio.app.model.UserProfile
 import com.zuuvio.app.ui.components.nuvioTopSafePadding
 import com.zuuvio.app.ui.theme.NuvioBg
@@ -74,6 +77,14 @@ fun ProfilePickerScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
+        Image(
+            painter = painterResource(R.drawable.ic_zuuvio_logo),
+            contentDescription = "Zuuvio Logo",
+            modifier = Modifier
+                .size(56.dp)
+                .clip(RoundedCornerShape(16.dp))
+        )
+        Spacer(Modifier.height(14.dp))
         Text(
             text = "Who's Watching?",
             style = MaterialTheme.typography.headlineLarge,
