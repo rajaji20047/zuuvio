@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "NuvioClone"
+rootProject.name = "Zuuvio"
 include(":app")
