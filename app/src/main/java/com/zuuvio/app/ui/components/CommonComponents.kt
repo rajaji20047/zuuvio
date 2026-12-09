@@ -1,4 +1,4 @@
-package com.zuuvio.app.ui.components
+package com.zuvio.app.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,22 +18,27 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,8 +46,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.zuuvio.app.model.CardStyle
 import com.zuuvio.app.model.CatalogRow
@@ -56,103 +63,191 @@ import com.zuuvio.app.ui.theme.NuvioSurface
 import com.zuuvio.app.ui.theme.NuvioSurfaceElevated
 import com.zuuvio.app.ui.theme.NuvioTextPrimary
 import com.zuuvio.app.ui.theme.NuvioTextSecondary
+import kotlinx.coroutines.delay
 import java.util.Locale
 
 @Composable
-fun HeroSpotlightBanner(
-    item: MediaItem,
-    isInWatchlist: Boolean,
-    onPlayClick: () -> Unit,
-    onWatchlistClick: () -> Unit,
+fun HeroSpotlightCarousel(
+    items: List<MediaItem>,
+    watchlistIds: Set<String>,
+    showRatings: Boolean,
+    onItemClick: (MediaItem) -> Unit,
+    onToggleWatchlist: (MediaItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(430.dp)
-            .clickable(onClick = onPlayClick)
-    ) {
-        AsyncImage(
-            model = item.backdropUrl ?: item.posterUrl,
-            contentDescription = item.title,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
+    if (items.isEmpty()) return
+    val heroItems = items.take(6)
+    val pagerState = rememberPagerState(pageCount = { heroItems.size })
 
+    LaunchedEffect(heroItems.size) {
+        if (heroItems.size > 1) {
+            while (true) {
+                delay(7500L)
+                val next = (pagerState.currentPage + 1) % heroItems.size
+                pagerState.animateScrollToPage(next)
+            }
+        }
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Black.copy(alpha = 0.25f),
-                            Color.Transparent,
-                            NuvioBg.copy(alpha = 0.82f),
-                            NuvioBg
-                        )
-                    )
-                )
-        )
-
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(horizontal = 20.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .fillMaxWidth()
+                .height(490.dp)
+                .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TagBadge(text = item.type.label.uppercase())
-                item.year?.let { TagBadge(text = it) }
-                item.rating?.let { RatingBadge(rating = it) }
-            }
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize()
+            ) { page ->
+                val item = heroItems[page]
+                val isInWatchlist = item.id in watchlistIds
 
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.headlineLarge,
-                color = NuvioTextPrimary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            if (item.overview.isNotBlank()) {
-                Text(
-                    text = item.overview,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = NuvioTextSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(top = 4.dp)
-            ) {
-                Button(
-                    onClick = onPlayClick,
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable { onItemClick(item) }
                 ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Watch Now", fontWeight = FontWeight.SemiBold)
-                }
-
-                OutlinedButton(
-                    onClick = onWatchlistClick,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = NuvioTextPrimary)
-                ) {
-                    Icon(
-                        imageVector = if (isInWatchlist) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                        contentDescription = "Watchlist"
+                    AsyncImage(
+                        model = item.backdropUrl ?: item.posterUrl,
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
                     )
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (isInWatchlist) "Saved" else "Watchlist")
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0.0f to Color.Black.copy(alpha = 0.55f),
+                                    0.35f to Color.Transparent,
+                                    0.65f to NuvioBg.copy(alpha = 0.72f),
+                                    1.0f to NuvioBg
+                                )
+                            )
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = item.title,
+                            style = MaterialTheme.typography.headlineLarge.copy(fontSize = 30.sp),
+                            fontWeight = FontWeight.ExtraBold,
+                            color = NuvioTextPrimary,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        val metaParts = buildList {
+                            add(item.type.label)
+                            item.year?.let { add(it) }
+                            if (item.genres.isNotEmpty()) add(item.genres.take(2).joinToString(", "))
+                            if (showRatings) item.rating?.let { add("★ ${String.format(Locale.US, "%.1f", it)}") }
+                        }
+                        if (metaParts.isNotEmpty()) {
+                            Text(
+                                text = metaParts.joinToString("  •  "),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = NuvioTextSecondary,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        if (item.overview.isNotBlank()) {
+                            Text(
+                                text = item.overview,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = NuvioTextSecondary.copy(alpha = 0.9f),
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(top = 6.dp)
+                        ) {
+                            Button(
+                                onClick = { onItemClick(item) },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color.White,
+                                    contentColor = Color.Black
+                                ),
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
+                            ) {
+                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Play", fontWeight = FontWeight.Bold)
+                            }
+
+                            IconButton(
+                                onClick = { onToggleWatchlist(item) },
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.14f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                            ) {
+                                Icon(
+                                    imageVector = if (isInWatchlist) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                    contentDescription = "Watchlist",
+                                    tint = NuvioTextPrimary
+                                )
+                            }
+
+                            IconButton(
+                                onClick = { onItemClick(item) },
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.14f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Info,
+                                    contentDescription = "Details",
+                                    tint = NuvioTextPrimary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (heroItems.size > 1) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(top = 10.dp)
+            ) {
+                repeat(heroItems.size) { index ->
+                    val active = pagerState.currentPage == index
+                    Box(
+                        modifier = Modifier
+                            .height(5.dp)
+                            .width(if (active) 18.dp else 5.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (active) MaterialTheme.colorScheme.primary
+                                else Color.White.copy(alpha = 0.28f)
+                            )
+                    )
                 }
             }
         }
@@ -174,20 +269,25 @@ fun MediaPosterRow(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = row.title,
-                style = MaterialTheme.typography.titleLarge,
-                color = NuvioTextPrimary
-            )
-            Surface(
-                color = NuvioSurfaceElevated,
-                shape = RoundedCornerShape(8.dp)
-            ) {
+            Column {
+                Text(
+                    text = row.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = NuvioTextPrimary
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = row.sourceLabel,
                     style = MaterialTheme.typography.labelMedium,
-                    color = NuvioTextSecondary,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    color = NuvioTextSecondary
+                )
+                Icon(
+                    Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = NuvioTextSecondary,
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }
@@ -216,7 +316,7 @@ fun MediaPosterCard(
     cardStyle: CardStyle = CardStyle.POSTER,
     showRatingBadge: Boolean = true
 ) {
-    val cardWidth = if (cardStyle == CardStyle.LANDSCAPE) 210.dp else 126.dp
+    val cardWidth = if (cardStyle == CardStyle.LANDSCAPE) 216.dp else 124.dp
     val ratio = if (cardStyle == CardStyle.LANDSCAPE) 16f / 9f else 2f / 3f
     val imageModel = if (cardStyle == CardStyle.LANDSCAPE) {
         item.backdropUrl ?: item.posterUrl
@@ -234,9 +334,9 @@ fun MediaPosterCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(ratio)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(NuvioSurface)
-                .border(1.dp, NuvioBorder, RoundedCornerShape(12.dp))
+                .border(0.75.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(14.dp))
         ) {
             AsyncImage(
                 model = imageModel,
@@ -256,17 +356,18 @@ fun MediaPosterCard(
                         Row(
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Icon(
                                 Icons.Default.Star,
                                 contentDescription = null,
                                 tint = NuvioAccentGold,
-                                modifier = Modifier.size(11.dp)
+                                modifier = Modifier.size(10.dp)
                             )
                             Text(
                                 text = String.format(Locale.US, "%.1f", score),
                                 style = MaterialTheme.typography.labelMedium,
+                                fontSize = 11.sp,
                                 color = NuvioTextPrimary
                             )
                         }
@@ -278,17 +379,11 @@ fun MediaPosterCard(
         Text(
             text = item.title,
             style = MaterialTheme.typography.titleMedium,
+            fontSize = 13.sp,
             color = NuvioTextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        item.year?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.labelMedium,
-                color = NuvioTextSecondary
-            )
-        }
     }
 }
 
@@ -302,6 +397,7 @@ fun ContinueWatchingRow(
         Text(
             text = "Continue Watching",
             style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
             color = NuvioTextPrimary,
             modifier = Modifier.padding(horizontal = 16.dp)
         )
@@ -312,7 +408,7 @@ fun ContinueWatchingRow(
             items(items, key = { "${it.mediaId}_${it.season}_${it.episode}" }) { progress ->
                 Column(
                     modifier = Modifier
-                        .width(220.dp)
+                        .width(228.dp)
                         .clickable { onResumeClick(progress) },
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -320,9 +416,9 @@ fun ContinueWatchingRow(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(NuvioSurface)
-                            .border(1.dp, NuvioBorder, RoundedCornerShape(12.dp))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(14.dp))
                     ) {
                         AsyncImage(
                             model = progress.backdropUrl ?: progress.posterUrl,
@@ -332,10 +428,20 @@ fun ContinueWatchingRow(
                         )
                         Box(
                             modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))
+                                    )
+                                )
+                        )
+                        Box(
+                            modifier = Modifier
                                 .align(Alignment.Center)
-                                .size(40.dp)
+                                .size(38.dp)
                                 .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.65f)),
+                                .background(Color.Black.copy(alpha = 0.6f))
+                                .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = "Resume", tint = NuvioTextPrimary)
@@ -347,12 +453,13 @@ fun ContinueWatchingRow(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
-                                .height(4.dp)
+                                .height(3.dp)
                         )
                     }
                     Text(
                         text = progress.title,
                         style = MaterialTheme.typography.titleMedium,
+                        fontSize = 13.sp,
                         color = NuvioTextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -379,13 +486,13 @@ fun ContinueWatchingRow(
 fun TagBadge(text: String) {
     Surface(
         color = NuvioSurfaceElevated.copy(alpha = 0.85f),
-        shape = RoundedCornerShape(6.dp)
+        shape = CircleShape
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelMedium,
             color = NuvioTextPrimary,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
         )
     }
 }
@@ -394,10 +501,10 @@ fun TagBadge(text: String) {
 fun RatingBadge(rating: Double) {
     Surface(
         color = Color.Black.copy(alpha = 0.72f),
-        shape = RoundedCornerShape(6.dp)
+        shape = CircleShape
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -417,19 +524,19 @@ fun ProfileAvatarChip(
     onClick: () -> Unit
 ) {
     Surface(
-        color = Color(profile.accentColorHex).copy(alpha = 0.22f),
+        color = Color(profile.accentColorHex).copy(alpha = 0.24f),
         shape = CircleShape,
         modifier = Modifier
             .clip(CircleShape)
-            .border(1.dp, Color(profile.accentColorHex), CircleShape)
+            .border(1.dp, Color(profile.accentColorHex).copy(alpha = 0.8f), CircleShape)
             .clickable(onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(text = profile.avatarEmoji)
+            Text(text = profile.avatarEmoji, fontSize = 14.sp)
             Text(
                 text = profile.name,
                 style = MaterialTheme.typography.labelMedium,
