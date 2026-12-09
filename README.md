@@ -23,4 +23,4 @@ A Nuvio-inspired open-source media center and content aggregator built with **Ko
 ### Option 2: GitHub Actions (No local Android Studio needed)
 1. Push this folder to a GitHub repository.
 2. Open the **Actions** tab and run **Build Android Debug APK** (or push to `main`).
-3. Download the generated `nuvio-clone-debug-apk` artifact and install the `.apk` on your Android phone.
+3. Download the generated `zuuvio-debug-apk` artifact and install the `.apk` on your Android phone.

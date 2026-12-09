@@ -32,5 +32,5 @@ jobs:
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: nuvio-clone-debug-apk
+          name: zuuvio-debug-apk
           path: app/build/outputs/apk/debug/*.apk

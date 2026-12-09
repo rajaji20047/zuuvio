@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "com.nuvio.clone"
+    namespace = "com.zuuvio.app"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.nuvio.clone"
+        applicationId = "com.zuuvio.app"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
