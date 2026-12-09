@@ -72,6 +72,7 @@ import com.zuuvio.app.model.MediaItem
 import com.zuuvio.app.model.MediaType
 import com.zuuvio.app.model.StreamSource
 import com.zuuvio.app.ui.components.TagBadge
+import com.zuuvio.app.ui.components.nuvioTopSafePadding
 import com.zuuvio.app.ui.components.rememberNuvioSafeBottomPadding
 import com.zuuvio.app.ui.theme.NuvioBg
 import com.zuuvio.app.ui.theme.NuvioSecondary
@@ -416,7 +417,7 @@ fun DetailScreen(
         IconButton(
             onClick = onBack,
             modifier = Modifier
-                .statusBarsPadding()
+                .nuvioTopSafePadding()
                 .padding(12.dp)
                 .size(40.dp)
                 .clip(CircleShape)

@@ -96,6 +96,7 @@ import com.zuuvio.app.model.CardStyle
 import com.zuuvio.app.model.HeroStyle
 import com.zuuvio.app.model.SubtitleColorPreset
 import com.zuuvio.app.model.UserProfile
+import com.zuuvio.app.ui.components.nuvioTopSafePadding
 import com.zuuvio.app.ui.components.rememberNuvioSafeBottomPadding
 import com.zuuvio.app.ui.theme.NuvioBg
 import com.zuuvio.app.ui.theme.NuvioSecondary
@@ -191,7 +192,7 @@ fun SettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(NuvioBg)
-            .statusBarsPadding(),
+            .nuvioTopSafePadding(),
         contentPadding = PaddingValues(
             start = 20.dp,
             top = 12.dp,
