@@ -212,6 +212,8 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                         session = session,
                         settings = settings,
                         onSaveProgress = vm::savePlaybackProgress,
+                        onSwitchStream = vm::switchStreamInPlayer,
+                        onSelectEpisode = vm::playEpisodeFromPlayer,
                         onBack = {
                             vm.clearPlayback()
                             navController.popBackStack()
