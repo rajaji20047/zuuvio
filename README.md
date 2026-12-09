@@ -1,4 +1,4 @@
-# Nuvio Clone (Android • Kotlin + Jetpack Compose)
+# Zuuvio (Android • Kotlin + Jetpack Compose)
 
 A Nuvio-inspired open-source media center and content aggregator built with **Kotlin**, **Jetpack Compose**, **Material 3**, and **AndroidX Media3 (ExoPlayer)**.
 
@@ -16,7 +16,7 @@ A Nuvio-inspired open-source media center and content aggregator built with **Ko
 ## How to Build APK
 
 ### Option 1: Android Studio
-1. Open the `NuvioCloneAndroid` folder in **Android Studio (Ladybug or newer)**.
+1. Open the `Zuuvio` folder in **Android Studio (Ladybug or newer)**.
 2. Wait for Gradle Sync to finish (JDK 17, Android SDK 35).
 3. Click **Build → Build Bundle(s) / APK(s) → Build APK(s)** or run directly on a connected Android device/emulator.
 
