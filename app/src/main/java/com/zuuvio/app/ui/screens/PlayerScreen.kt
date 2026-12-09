@@ -12,30 +12,45 @@ import android.util.Rational
 import android.util.TypedValue
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -45,6 +60,7 @@ import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.BrightnessHigh
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Forward30
@@ -65,19 +81,17 @@ import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -148,7 +162,7 @@ private data class TrackOption(
     val selected: Boolean
 )
 
-@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@kotlin.OptIn(ExperimentalLayoutApi::class)
 @OptIn(UnstableApi::class)
 @Composable
 fun PlayerScreen(
@@ -190,6 +204,11 @@ fun PlayerScreen(
     var volumeHud by remember { mutableFloatStateOf(-1f) }
     var codecSummary by remember { mutableStateOf("Loading stream info...") }
     var currentTracks by remember { mutableStateOf(Tracks.EMPTY) }
+    var panelSeason by remember(session.season) { mutableIntStateOf(session.season ?: 1) }
+
+    BackHandler(enabled = activeSheet != PlayerSheet.NONE) {
+        activeSheet = PlayerSheet.NONE
+    }
 
     val resizeModes = listOf(
         AspectRatioFrameLayout.RESIZE_MODE_FIT to "Fit",
@@ -813,87 +832,123 @@ fun PlayerScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
                             .padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PlayerToolbarPill(
+                            icon = Icons.Rounded.Audiotrack,
+                            label = "Audio",
+                            onClick = { activeSheet = PlayerSheet.AUDIO }
+                        )
+                        PlayerToolbarPill(
+                            icon = Icons.Rounded.Subtitles,
+                            label = "Subtitles",
+                            onClick = { activeSheet = PlayerSheet.SUBTITLES }
+                        )
+                        PlayerToolbarPill(
+                            icon = Icons.Rounded.Speed,
+                            label = "${playbackSpeed}x",
+                            onClick = { activeSheet = PlayerSheet.SPEED }
+                        )
+                        PlayerToolbarPill(
+                            icon = Icons.Rounded.AspectRatio,
+                            label = resizeModes[resizeModeIndex].second,
+                            onClick = {
+                                interactionTick++
+                                resizeModeIndex = (resizeModeIndex + 1) % resizeModes.size
+                            }
+                        )
+                        if (session.availableStreams.size > 1) {
                             PlayerToolbarPill(
-                                icon = Icons.Rounded.Audiotrack,
-                                label = "Audio",
-                                onClick = { activeSheet = PlayerSheet.AUDIO }
-                            )
-                            PlayerToolbarPill(
-                                icon = Icons.Rounded.Subtitles,
-                                label = "Subtitles",
-                                onClick = { activeSheet = PlayerSheet.SUBTITLES }
-                            )
-                            PlayerToolbarPill(
-                                icon = Icons.Rounded.Speed,
-                                label = "${playbackSpeed}x",
-                                onClick = { activeSheet = PlayerSheet.SPEED }
-                            )
-                            PlayerToolbarPill(
-                                icon = Icons.Rounded.AspectRatio,
-                                label = resizeModes[resizeModeIndex].second,
-                                onClick = {
-                                    interactionTick++
-                                    resizeModeIndex = (resizeModeIndex + 1) % resizeModes.size
-                                }
+                                icon = Icons.Rounded.SwapHoriz,
+                                label = "Sources",
+                                onClick = { activeSheet = PlayerSheet.SOURCES }
                             )
                         }
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (session.availableStreams.size > 1) {
-                                PlayerToolbarPill(
-                                    icon = Icons.Rounded.SwapHoriz,
-                                    label = "Sources",
-                                    onClick = { activeSheet = PlayerSheet.SOURCES }
-                                )
-                            }
-                            if (session.episodesBySeason.isNotEmpty()) {
-                                PlayerToolbarPill(
-                                    icon = Icons.Rounded.VideoLibrary,
-                                    label = "Episodes",
-                                    onClick = { activeSheet = PlayerSheet.EPISODES }
-                                )
-                            }
-                            if (nextEpisode != null) {
-                                PlayerToolbarPill(
-                                    icon = Icons.Rounded.SkipNext,
-                                    label = "Next",
-                                    onClick = { onSelectEpisode(nextEpisode) }
-                                )
-                            }
+                        if (session.episodesBySeason.isNotEmpty()) {
+                            PlayerToolbarPill(
+                                icon = Icons.Rounded.VideoLibrary,
+                                label = "Episodes",
+                                onClick = { activeSheet = PlayerSheet.EPISODES }
+                            )
+                        }
+                        if (nextEpisode != null) {
+                            PlayerToolbarPill(
+                                icon = Icons.Rounded.SkipNext,
+                                label = "Next",
+                                onClick = { onSelectEpisode(nextEpisode) }
+                            )
                         }
                     }
                 }
             }
         }
-    }
 
-    // Bottom Sheets for Audio / Subtitles / Speed / Sources / Episodes / Info
-    if (activeSheet != PlayerSheet.NONE) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { activeSheet = PlayerSheet.NONE },
-            sheetState = sheetState,
-            containerColor = NuvioSurface
+        // Official Nuvio Right-Side Glass Panels (Audio, Subtitles, Speed, Sources, Episodes)
+        val isSidePanelOpen = activeSheet != PlayerSheet.NONE && activeSheet != PlayerSheet.INFO
+        AnimatedVisibility(
+            visible = isSidePanelOpen,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(180)),
+            modifier = Modifier.fillMaxSize()
         ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.48f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { activeSheet = PlayerSheet.NONE }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = isSidePanelOpen,
+            enter = slideInHorizontally(tween(240)) { it } + fadeIn(tween(200)),
+            exit = slideOutHorizontally(tween(200)) { it } + fadeOut(tween(180)),
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .fillMaxHeight()
+        ) {
+            val panelShape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp)
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .fillMaxHeight()
+                    .widthIn(min = 310.dp, max = 420.dp)
+                    .fillMaxWidth(0.46f)
+                    .clip(panelShape)
+                    .background(Color(0xEB13131A))
+                    .border(1.dp, Color.White.copy(alpha = 0.12f), panelShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {}
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                val panelTitle = when (activeSheet) {
+                    PlayerSheet.AUDIO -> "Audio Tracks"
+                    PlayerSheet.SUBTITLES -> "Subtitles"
+                    PlayerSheet.SPEED -> "Playback Speed"
+                    PlayerSheet.SOURCES -> "Streams"
+                    PlayerSheet.EPISODES -> "Episodes"
+                    else -> ""
+                }
+                PlayerPanelHeader(title = panelTitle, onClose = { activeSheet = PlayerSheet.NONE })
+
                 when (activeSheet) {
                     PlayerSheet.AUDIO -> {
-                        Text("Audio Tracks", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = NuvioTextPrimary)
                         val audioTracks = remember(currentTracks) { extractTrackOptions(currentTracks, C.TRACK_TYPE_AUDIO) }
                         if (audioTracks.isEmpty()) {
                             Text("Default audio stream active", color = NuvioTextSecondary)
                         } else {
-                            LazyColumn(modifier = Modifier.height(220.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LazyColumn(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 items(audioTracks) { opt ->
                                     TrackRow(
                                         label = opt.label,
@@ -911,7 +966,6 @@ fun PlayerScreen(
                     }
 
                     PlayerSheet.SUBTITLES -> {
-                        Text("Subtitles & Styling", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = NuvioTextPrimary)
                         val textTracks = remember(currentTracks) { extractTrackOptions(currentTracks, C.TRACK_TYPE_TEXT) }
                         val subDisabled = exoPlayer.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
 
@@ -926,7 +980,10 @@ fun PlayerScreen(
                             }
                         )
 
-                        LazyColumn(modifier = Modifier.height(170.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             items(textTracks) { opt ->
                                 TrackRow(
                                     label = opt.label,
@@ -942,45 +999,50 @@ fun PlayerScreen(
                             }
                         }
 
-                        Text("Subtitle Size: ${subtitleSizeSp.toInt()} sp", style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
-                        Slider(
-                            value = subtitleSizeSp,
-                            onValueChange = { subtitleSizeSp = it },
-                            valueRange = 12f..30f
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Subtitle Size: ${subtitleSizeSp.toInt()} sp", style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
+                            Slider(
+                                value = subtitleSizeSp,
+                                onValueChange = { subtitleSizeSp = it },
+                                valueRange = 12f..30f
+                            )
+                        }
                     }
 
                     PlayerSheet.SPEED -> {
-                        Text("Playback Speed", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = NuvioTextPrimary)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { speed ->
-                                FilterChip(
+                                val label = if (speed == 1.0f) "1.0x (Normal)" else "${speed}x"
+                                TrackRow(
+                                    label = label,
                                     selected = playbackSpeed == speed,
                                     onClick = {
                                         playbackSpeed = speed
                                         exoPlayer.setPlaybackSpeed(speed)
                                         activeSheet = PlayerSheet.NONE
-                                    },
-                                    shape = CircleShape,
-                                    label = { Text("${speed}x") }
+                                    }
                                 )
                             }
                         }
                     }
 
                     PlayerSheet.SOURCES -> {
-                        Text("Switch Stream Source", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = NuvioTextPrimary)
-                        LazyColumn(modifier = Modifier.height(280.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             items(session.availableStreams) { stream ->
                                 val isCurrent = stream.url == session.streamUrl
                                 Surface(
-                                    color = if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else NuvioSurfaceElevated,
-                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else NuvioSurfaceElevated,
+                                    shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .border(
+                                            0.75.dp,
+                                            if (isCurrent) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.08f),
+                                            RoundedCornerShape(14.dp)
+                                        )
                                         .clickable {
                                             onSwitchStream(stream)
                                             activeSheet = PlayerSheet.NONE
@@ -991,7 +1053,18 @@ fun PlayerScreen(
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(stream.quality, color = NuvioSecondary, fontWeight = FontWeight.Bold)
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                                            shape = RoundedCornerShape(8.dp)
+                                        ) {
+                                            Text(
+                                                text = stream.quality,
+                                                color = NuvioSecondary,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            )
+                                        }
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(stream.title.ifBlank { stream.addonName }, color = NuvioTextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             Text(stream.addonName, style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
@@ -1004,43 +1077,163 @@ fun PlayerScreen(
                     }
 
                     PlayerSheet.EPISODES -> {
-                        Text("Episodes", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = NuvioTextPrimary)
-                        val eps = session.episodesBySeason[session.season ?: 1].orEmpty()
-                        LazyColumn(modifier = Modifier.height(280.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val seasons = remember(session.episodesBySeason) { session.episodesBySeason.keys.sorted() }
+                        if (seasons.size > 1) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(seasons, key = { it }) { sNum ->
+                                    FilterChip(
+                                        selected = sNum == panelSeason,
+                                        onClick = { panelSeason = sNum },
+                                        shape = CircleShape,
+                                        label = { Text("Season $sNum") }
+                                    )
+                                }
+                            }
+                        }
+                        val eps = session.episodesBySeason[panelSeason].orEmpty()
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             items(eps, key = { it.id }) { ep ->
                                 val isCurrent = ep.season == session.season && ep.number == session.episode
-                                TrackRow(
-                                    label = "S${ep.season}E${ep.number} • ${ep.title}",
-                                    selected = isCurrent,
-                                    onClick = {
-                                        onSelectEpisode(ep)
-                                        activeSheet = PlayerSheet.NONE
+                                Surface(
+                                    color = if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else NuvioSurfaceElevated,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(
+                                            0.75.dp,
+                                            if (isCurrent) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.08f),
+                                            RoundedCornerShape(14.dp)
+                                        )
+                                        .clickable {
+                                            onSelectEpisode(ep)
+                                            activeSheet = PlayerSheet.NONE
+                                        }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        AsyncImage(
+                                            model = ep.thumbnailUrl ?: session.backdropUrl,
+                                            contentDescription = ep.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .width(96.dp)
+                                                .aspectRatio(16f / 9f)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(NuvioSurface)
+                                        )
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = if (isCurrent) "Playing • E${ep.number}" else "S${ep.season}E${ep.number}",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (isCurrent) NuvioSecondary else NuvioTextSecondary
+                                            )
+                                            Text(
+                                                text = ep.title,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = NuvioTextPrimary,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
-                                )
+                                }
                             }
                         }
                     }
 
-                    PlayerSheet.INFO -> {
-                        Text("Playback & Codec Info", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = NuvioTextPrimary)
-                        Surface(
-                            color = NuvioSurfaceElevated,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = codecSummary,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = NuvioTextPrimary,
-                                modifier = Modifier.padding(14.dp)
-                            )
-                        }
-                    }
-
-                    PlayerSheet.NONE -> Unit
+                    else -> Unit
                 }
-                Spacer(Modifier.height(16.dp))
             }
+        }
+
+        // Official Nuvio Centered Glass PlaybackInfoModal
+        AnimatedVisibility(
+            visible = activeSheet == PlayerSheet.INFO,
+            enter = fadeIn(tween(200)),
+            exit = fadeOut(tween(200)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.65f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { activeSheet = PlayerSheet.NONE },
+                contentAlignment = Alignment.Center
+            ) {
+                val modalShape = RoundedCornerShape(24.dp)
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 500.dp)
+                        .fillMaxWidth(0.88f)
+                        .heightIn(max = 520.dp)
+                        .clip(modalShape)
+                        .background(Color(0xEB16161B))
+                        .border(1.dp, Color.White.copy(alpha = 0.12f), modalShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {}
+                        .padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    PlayerPanelHeader(title = "Playback Info", onClose = { activeSheet = PlayerSheet.NONE })
+
+                    Surface(
+                        color = NuvioSurfaceElevated,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                    ) {
+                        Text(
+                            text = codecSummary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = NuvioTextPrimary,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerPanelHeader(
+    title: String,
+    onClose: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            color = Color.White,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.08f))
+                .border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                .clickable(onClick = onClose),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(18.dp))
         }
     }
 }
