@@ -109,6 +109,8 @@ fun HomeScreen(
                             items = heroItems,
                             watchlistIds = watchlistIds,
                             showRatings = settings.showRatingBadges,
+                            heroStyle = settings.heroStyle,
+                            showOverview = settings.showHeroOverview,
                             onItemClick = onItemClick,
                             onToggleWatchlist = onToggleWatchlist
                         )
@@ -131,6 +133,7 @@ fun HomeScreen(
                         row = row,
                         cardStyle = settings.cardStyle,
                         showRatingBadges = settings.showRatingBadges,
+                        hideCardLabels = settings.hideCardLabels,
                         onItemClick = onItemClick
                     )
                 }

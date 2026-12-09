@@ -61,7 +61,7 @@ class MainActivity : ComponentActivity() {
                 factory = MainViewModel.Factory(app.preferencesRepository, app.mediaRepository)
             )
             val settings by vm.settings.collectAsState()
-            NuvioTheme(accentColor = Color(settings.accentPreset.colorHex)) {
+            NuvioTheme(accentColor = Color(settings.resolvedAccentColorHex())) {
                 NuvioAppRoot(vm)
             }
         }
@@ -165,6 +165,7 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                     statusMessage = settingsMessage,
                     exportedBackupJson = exportedBackupJson,
                     onSaveSettings = vm::saveSettings,
+                    onResetSettings = vm::resetAllSettings,
                     onOpenProfiles = { navController.navigate(AppRoute.Profiles.route) },
                     onOpenAddons = { navController.navigate(AppRoute.Addons.route) },
                     onClearHistory = vm::clearWatchHistory,
@@ -193,6 +194,7 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                     state = detailState,
                     isInWatchlist = isInWatchlist,
                     useExternalPlayer = settings.useExternalPlayer,
+                    showCastRow = settings.showCastRow,
                     onBack = { navController.popBackStack() },
                     onToggleWatchlist = vm::toggleWatchlist,
                     onSelectSeason = vm::selectSeason,

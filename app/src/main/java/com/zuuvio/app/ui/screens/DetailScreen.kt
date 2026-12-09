@@ -86,6 +86,7 @@ fun DetailScreen(
     state: DetailUiState,
     isInWatchlist: Boolean,
     useExternalPlayer: Boolean,
+    showCastRow: Boolean = true,
     onBack: () -> Unit,
     onToggleWatchlist: (MediaItem) -> Unit,
     onSelectSeason: (Int) -> Unit,
@@ -259,7 +260,7 @@ fun DetailScreen(
                     }
                 }
 
-                if (detail.cast.isNotEmpty()) {
+                if (showCastRow && detail.cast.isNotEmpty()) {
                     item(key = "cast") {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
