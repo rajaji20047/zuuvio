@@ -146,7 +146,8 @@ class MediaRepository(
         season: Int? = null,
         episode: Int? = null,
         addons: List<InstalledAddon>,
-        preferredQuality: String = "1080p"
+        preferredQuality: String = "1080p",
+        autoSortByQuality: Boolean = true
     ): Pair<List<StreamSource>, List<SubtitleTrack>> = coroutineScope {
         val streamId = if (type == MediaType.SERIES && season != null && episode != null) {
             val base = mediaId.substringBefore(":")
@@ -170,9 +171,9 @@ class MediaRepository(
 
         demoStreamFor(mediaId)?.let { streams.add(it) }
 
-        val sortedStreams = streams
-            .distinctBy { it.url }
-            .sortedByDescending { stream ->
+        val deduped = streams.distinctBy { it.url }
+        val finalStreams = if (autoSortByQuality) {
+            deduped.sortedByDescending { stream ->
                 when {
                     stream.quality.equals(preferredQuality, ignoreCase = true) -> 100
                     stream.quality == "4K" -> 80
@@ -181,8 +182,11 @@ class MediaRepository(
                     else -> 20
                 }
             }
+        } else {
+            deduped
+        }
 
-        sortedStreams to subtitles.distinctBy { it.url }
+        finalStreams to subtitles.distinctBy { it.url }
     }
 
     suspend fun installAddon(manifestUrl: String): Result<InstalledAddon> {

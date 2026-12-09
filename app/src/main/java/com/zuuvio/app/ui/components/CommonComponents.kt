@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.zuuvio.app.model.CardStyle
 import com.zuuvio.app.model.CatalogRow
+import com.zuuvio.app.model.HeroStyle
 import com.zuuvio.app.model.MediaItem
 import com.zuuvio.app.model.UserProfile
 import com.zuuvio.app.model.WatchProgress
@@ -71,6 +72,8 @@ fun HeroSpotlightCarousel(
     items: List<MediaItem>,
     watchlistIds: Set<String>,
     showRatings: Boolean,
+    heroStyle: HeroStyle = HeroStyle.FULL_BLEED,
+    showOverview: Boolean = true,
     onItemClick: (MediaItem) -> Unit,
     onToggleWatchlist: (MediaItem) -> Unit,
     modifier: Modifier = Modifier
@@ -78,6 +81,7 @@ fun HeroSpotlightCarousel(
     if (items.isEmpty()) return
     val heroItems = items.take(6)
     val pagerState = rememberPagerState(pageCount = { heroItems.size })
+    val isCardStyle = heroStyle == HeroStyle.CARD
 
     LaunchedEffect(heroItems.size) {
         if (heroItems.size > 1) {
@@ -96,8 +100,15 @@ fun HeroSpotlightCarousel(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(490.dp)
-                .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+                .then(
+                    if (isCardStyle) Modifier.padding(top = 86.dp, start = 16.dp, end = 16.dp)
+                    else Modifier
+                )
+                .height(if (isCardStyle) 430.dp else 490.dp)
+                .clip(
+                    if (isCardStyle) RoundedCornerShape(24.dp)
+                    else RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
+                )
         ) {
             HorizontalPager(
                 state = pagerState,
@@ -166,7 +177,7 @@ fun HeroSpotlightCarousel(
                             )
                         }
 
-                        if (item.overview.isNotBlank()) {
+                        if (showOverview && item.overview.isNotBlank()) {
                             Text(
                                 text = item.overview,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -259,6 +270,7 @@ fun MediaPosterRow(
     row: CatalogRow,
     cardStyle: CardStyle = CardStyle.POSTER,
     showRatingBadges: Boolean = true,
+    hideCardLabels: Boolean = false,
     onItemClick: (MediaItem) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -301,6 +313,7 @@ fun MediaPosterRow(
                     item = item,
                     cardStyle = cardStyle,
                     showRatingBadge = showRatingBadges,
+                    hideLabel = hideCardLabels,
                     onClick = { onItemClick(item) }
                 )
             }
@@ -314,7 +327,8 @@ fun MediaPosterCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     cardStyle: CardStyle = CardStyle.POSTER,
-    showRatingBadge: Boolean = true
+    showRatingBadge: Boolean = true,
+    hideLabel: Boolean = false
 ) {
     val cardWidth = if (cardStyle == CardStyle.LANDSCAPE) 216.dp else 124.dp
     val ratio = if (cardStyle == CardStyle.LANDSCAPE) 16f / 9f else 2f / 3f
@@ -376,14 +390,16 @@ fun MediaPosterCard(
             }
         }
 
-        Text(
-            text = item.title,
-            style = MaterialTheme.typography.titleMedium,
-            fontSize = 13.sp,
-            color = NuvioTextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        if (!hideLabel) {
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.titleMedium,
+                fontSize = 13.sp,
+                color = NuvioTextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 

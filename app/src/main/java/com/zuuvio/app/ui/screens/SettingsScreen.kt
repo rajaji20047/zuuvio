@@ -1,6 +1,8 @@
 package com.zuuvio.app.ui.screens
 
 import android.content.Context
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,24 +26,43 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Backup
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.CleaningServices
-import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Extension
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.MovieFilter
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.Audiotrack
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.People
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SmartDisplay
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -64,11 +85,15 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zuuvio.app.model.AccentPreset
 import com.zuuvio.app.model.AppSettings
+import com.zuuvio.app.model.AspectMode
+import com.zuuvio.app.model.BufferPreset
 import com.zuuvio.app.model.CardStyle
+import com.zuuvio.app.model.HeroStyle
 import com.zuuvio.app.model.SubtitleColorPreset
 import com.zuuvio.app.model.UserProfile
 import com.zuuvio.app.ui.theme.NuvioBg
@@ -77,6 +102,37 @@ import com.zuuvio.app.ui.theme.NuvioSurface
 import com.zuuvio.app.ui.theme.NuvioSurfaceElevated
 import com.zuuvio.app.ui.theme.NuvioTextPrimary
 import com.zuuvio.app.ui.theme.NuvioTextSecondary
+
+private enum class SettingsPage(
+    val title: String,
+    val parent: SettingsPage? = null
+) {
+    ROOT("Settings"),
+    ACCOUNT("Account & Sync", ROOT),
+    APPEARANCE("Appearance", ROOT),
+    LAYOUT("Layout", ROOT),
+    CONTENT_DISCOVERY("Content & Discovery", ROOT),
+    PLAYBACK("Playback", ROOT),
+    PLAYBACK_PLAYER("Player", PLAYBACK),
+    PLAYBACK_STREAM_SELECTION("Stream Selection", PLAYBACK),
+    PLAYBACK_UP_NEXT("Up Next", PLAYBACK),
+    PLAYBACK_SKIP("Skip Segments", PLAYBACK),
+    PLAYBACK_INTERFACE("Interface & Gestures", PLAYBACK),
+    PLAYBACK_AUDIO("Audio", PLAYBACK),
+    PLAYBACK_SUBTITLES("Subtitles", PLAYBACK),
+    PLAYBACK_VIDEO("Video & Buffer", PLAYBACK),
+    DOWNLOADS("Downloads & Storage", ROOT),
+    INTEGRATIONS("Integrations", ROOT),
+    ADVANCED("Advanced", ROOT),
+    ABOUT("About Zuuvio", ROOT)
+}
+
+private data class SettingsSearchEntry(
+    val title: String,
+    val subtitle: String,
+    val targetPage: SettingsPage,
+    val icon: ImageVector
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -87,6 +143,7 @@ fun SettingsScreen(
     statusMessage: String?,
     exportedBackupJson: String?,
     onSaveSettings: (AppSettings) -> Unit,
+    onResetSettings: () -> Unit,
     onOpenProfiles: () -> Unit,
     onOpenAddons: () -> Unit,
     onClearHistory: () -> Unit,
@@ -98,8 +155,36 @@ fun SettingsScreen(
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
 
+    var currentPage by remember { mutableStateOf(SettingsPage.ROOT) }
+    var searchQuery by remember { mutableStateOf("") }
     var showKeysDialog by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
+    var showResetConfirm by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = currentPage != SettingsPage.ROOT) {
+        currentPage = currentPage.parent ?: SettingsPage.ROOT
+    }
+
+    val searchIndex = remember {
+        listOf(
+            SettingsSearchEntry("Account & Backup", "Export/import JSON backup & profile sync", SettingsPage.ACCOUNT, Icons.Rounded.AccountCircle),
+            SettingsSearchEntry("Theme & Accent Color", "Presets, custom hex color, glass blur", SettingsPage.APPEARANCE, Icons.Rounded.Palette),
+            SettingsSearchEntry("Homescreen & Layout", "Hero style, poster/landscape cards, ratings", SettingsPage.LAYOUT, Icons.Rounded.ViewCarousel),
+            SettingsSearchEntry("TMDB Auto-Enrichment", "Metadata enrichment, kids filter, demo mode", SettingsPage.CONTENT_DISCOVERY, Icons.Rounded.Explore),
+            SettingsSearchEntry("Player Engine", "Hardware accel, speed, seek interval, PiP", SettingsPage.PLAYBACK_PLAYER, Icons.Rounded.SmartDisplay),
+            SettingsSearchEntry("Stream Selection", "Preferred quality, auto-sort streams", SettingsPage.PLAYBACK_STREAM_SELECTION, Icons.Rounded.Tune),
+            SettingsSearchEntry("Up Next", "Auto-play next episode & countdown timing", SettingsPage.PLAYBACK_UP_NEXT, Icons.Rounded.SkipNext),
+            SettingsSearchEntry("Skip Segments", "Auto-skip intro overlay & duration", SettingsPage.PLAYBACK_SKIP, Icons.Rounded.FastForward),
+            SettingsSearchEntry("Player Interface & Gestures", "Clock/end-time, brightness & volume swipes", SettingsPage.PLAYBACK_INTERFACE, Icons.Rounded.PlayArrow),
+            SettingsSearchEntry("Audio Language & Mode", "Preferred audio track & night mode", SettingsPage.PLAYBACK_AUDIO, Icons.Rounded.Audiotrack),
+            SettingsSearchEntry("Subtitles & Styling", "Language, font size, color, opacity, delay", SettingsPage.PLAYBACK_SUBTITLES, Icons.Rounded.Subtitles),
+            SettingsSearchEntry("Video & Buffer", "Aspect ratio Fit/Fill/Zoom & buffer profile", SettingsPage.PLAYBACK_VIDEO, Icons.Rounded.AspectRatio),
+            SettingsSearchEntry("Cache & Watch History", "Clear image cache & Continue Watching", SettingsPage.DOWNLOADS, Icons.Rounded.Download),
+            SettingsSearchEntry("TMDB, Trakt & SIMKL", "API keys, client IDs & auto-scrobble", SettingsPage.INTEGRATIONS, Icons.Rounded.Link),
+            SettingsSearchEntry("External Player & Reset", "VLC/MX default & reset settings", SettingsPage.ADVANCED, Icons.Rounded.Build),
+            SettingsSearchEntry("About Zuuvio", "App version, package name & disclaimer", SettingsPage.ABOUT, Icons.Rounded.Info)
+        )
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -107,19 +192,48 @@ fun SettingsScreen(
             .background(NuvioBg)
             .statusBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item {
-            Text(
-                text = "Settings",
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold,
-                color = NuvioTextPrimary
-            )
+        // Header (Root or Sub-Page with compact Back button like Nuvio SettingsHeader)
+        item(key = "header") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (currentPage != SettingsPage.ROOT) {
+                    Surface(
+                        color = NuvioSurface,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.1f)),
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { currentPage = currentPage.parent ?: SettingsPage.ROOT }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Back",
+                                tint = NuvioTextPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = currentPage.title,
+                    style = if (currentPage == SettingsPage.ROOT) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = NuvioTextPrimary
+                )
+            }
         }
 
         if (!statusMessage.isNullOrBlank()) {
-            item {
+            item(key = "status") {
                 Surface(
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
                     shape = RoundedCornerShape(14.dp),
@@ -135,325 +249,829 @@ fun SettingsScreen(
             }
         }
 
-        // Profile & Extensions Group
-        item {
-            SettingsGroup(header = "ACCOUNT & EXTENSIONS") {
-                SettingsActionRow(
-                    icon = Icons.Default.Palette,
-                    iconBg = Color(activeProfile.accentColorHex),
-                    title = "${activeProfile.avatarEmoji} ${activeProfile.name}",
-                    subtitle = if (activeProfile.isKids) "Kids profile • Switch or manage" else "Switch or manage household profiles",
-                    onClick = onOpenProfiles
-                )
-                SettingsDivider()
-                SettingsActionRow(
-                    icon = Icons.Default.Extension,
-                    iconBg = Color(0xFF5E5CE6),
-                    title = "Addons & Extensions",
-                    subtitle = "$addonsCount installed Stremio / stream manifests",
-                    onClick = onOpenAddons
+        if (currentPage == SettingsPage.ROOT) {
+            // Search Bar on Root Page (matches Nuvio SettingsSearch)
+            item(key = "search_bar") {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search settings...", color = NuvioTextSecondary) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = NuvioTextSecondary) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Rounded.Clear, contentDescription = "Clear", tint = NuvioTextSecondary)
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
-        }
 
-        // Appearance & Layout Group
-        item {
-            SettingsGroup(header = "APPEARANCE") {
-                Column(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        IconSquare(Icons.Default.Palette, Color(0xFFBF5AF2))
-                        Text("Theme Accent", style = MaterialTheme.typography.titleMedium, color = NuvioTextPrimary)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        AccentPreset.entries.forEach { preset ->
-                            val selected = settings.accentPreset == preset
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(preset.colorHex))
-                                    .border(
-                                        width = if (selected) 2.5.dp else 0.dp,
-                                        color = Color.White,
-                                        shape = CircleShape
-                                    )
-                                    .clickable { onSaveSettings(settings.copy(accentPreset = preset)) }
+            if (searchQuery.isNotBlank()) {
+                val matches = searchIndex.filter {
+                    it.title.contains(searchQuery, ignoreCase = true) ||
+                        it.subtitle.contains(searchQuery, ignoreCase = true)
+                }
+                item(key = "search_results") {
+                    NuvioSettingsGroup {
+                        if (matches.isEmpty()) {
+                            Text(
+                                text = "No matching settings for \"$searchQuery\"",
+                                color = NuvioTextSecondary,
+                                modifier = Modifier.padding(16.dp)
                             )
+                        } else {
+                            matches.forEachIndexed { idx, entry ->
+                                if (idx > 0) NuvioSettingsDivider()
+                                NuvioNavigationRow(
+                                    title = entry.title,
+                                    description = entry.subtitle,
+                                    icon = entry.icon,
+                                    onClick = {
+                                        searchQuery = ""
+                                        currentPage = entry.targetPage
+                                    }
+                                )
+                            }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CardStyle.entries.forEach { style ->
-                            FilterChip(
-                                selected = settings.cardStyle == style,
-                                onClick = { onSaveSettings(settings.copy(cardStyle = style)) },
-                                shape = CircleShape,
-                                label = { Text(style.label) }
+                }
+            } else {
+                // Group 1: You (Account, Switch Profile)
+                item(key = "group_you") {
+                    NuvioSettingsGroup {
+                        NuvioNavigationRow(
+                            title = "Account & Sync",
+                            description = "Cloud backup, JSON export/import & profile sync",
+                            icon = Icons.Rounded.AccountCircle,
+                            onClick = { currentPage = SettingsPage.ACCOUNT }
+                        )
+                        NuvioSettingsDivider()
+                        NuvioNavigationRow(
+                            title = "Switch Profile",
+                            description = "Active: ${activeProfile.avatarEmoji} ${activeProfile.name}",
+                            icon = Icons.Rounded.People,
+                            onClick = onOpenProfiles
+                        )
+                    }
+                }
+
+                // Group 2: Look (Appearance, Layout)
+                item(key = "group_look") {
+                    NuvioSettingsGroup {
+                        NuvioNavigationRow(
+                            title = "Appearance",
+                            description = "Theme accent (${settings.accentPreset.label}), custom hex & glass",
+                            icon = Icons.Rounded.Palette,
+                            onClick = { currentPage = SettingsPage.APPEARANCE }
+                        )
+                        NuvioSettingsDivider()
+                        NuvioNavigationRow(
+                            title = "Layout",
+                            description = "Homescreen hero, card style & detail view",
+                            icon = Icons.Rounded.ViewCarousel,
+                            onClick = { currentPage = SettingsPage.LAYOUT }
+                        )
+                    }
+                }
+
+                // Group 3: Watch (Content & Discovery, Playback, Downloads & Storage)
+                item(key = "group_watch") {
+                    NuvioSettingsGroup {
+                        NuvioNavigationRow(
+                            title = "Content & Discovery",
+                            description = "TMDB enrichment, kids filter & catalog fallback",
+                            icon = Icons.Rounded.Explore,
+                            onClick = { currentPage = SettingsPage.CONTENT_DISCOVERY }
+                        )
+                        NuvioSettingsDivider()
+                        NuvioNavigationRow(
+                            title = "Playback",
+                            description = "Player, stream selection, up next, skip, audio & subtitles",
+                            icon = Icons.Rounded.PlayArrow,
+                            onClick = { currentPage = SettingsPage.PLAYBACK }
+                        )
+                        NuvioSettingsDivider()
+                        NuvioNavigationRow(
+                            title = "Downloads & Storage",
+                            description = "Image cache, watch history & local cleanup",
+                            icon = Icons.Rounded.Download,
+                            onClick = { currentPage = SettingsPage.DOWNLOADS }
+                        )
+                    }
+                }
+
+                // Group 4: Services (Integrations, Addons)
+                item(key = "group_services") {
+                    NuvioSettingsGroup {
+                        NuvioNavigationRow(
+                            title = "Integrations",
+                            description = "TMDB, Trakt, SIMKL & external tracking services",
+                            icon = Icons.Rounded.Link,
+                            onClick = { currentPage = SettingsPage.INTEGRATIONS }
+                        )
+                        NuvioSettingsDivider()
+                        NuvioNavigationRow(
+                            title = "Addons & Extensions",
+                            description = "$addonsCount installed Stremio HTTP addon manifests",
+                            icon = Icons.Rounded.Extension,
+                            onClick = onOpenAddons
+                        )
+                    }
+                }
+
+                // Group 5: System (Advanced, About)
+                item(key = "group_system") {
+                    NuvioSettingsGroup {
+                        NuvioNavigationRow(
+                            title = "Advanced",
+                            description = "External player routing, network & reset defaults",
+                            icon = Icons.Rounded.Build,
+                            onClick = { currentPage = SettingsPage.ADVANCED }
+                        )
+                        NuvioSettingsDivider()
+                        NuvioNavigationRow(
+                            title = "About Zuuvio",
+                            description = "Version 1.0.0 • com.zuuvio.app",
+                            icon = Icons.Rounded.Info,
+                            onClick = { currentPage = SettingsPage.ABOUT }
+                        )
+                    }
+                }
+            }
+        } else {
+            // Sub-Pages
+            when (currentPage) {
+                SettingsPage.ACCOUNT -> {
+                    item {
+                        NuvioSettingsGroup {
+                            NuvioNavigationRow(
+                                title = "Active Profile: ${activeProfile.avatarEmoji} ${activeProfile.name}",
+                                description = if (activeProfile.isKids) "Kids profile active" else "Switch or add household profiles",
+                                icon = Icons.Rounded.People,
+                                onClick = onOpenProfiles
+                            )
+                            NuvioSettingsDivider()
+                            NuvioNavigationRow(
+                                title = "Export Backup (JSON)",
+                                description = "Save profiles, addons, library & settings",
+                                icon = Icons.Rounded.Backup,
+                                onClick = onExportBackup
+                            )
+                            NuvioSettingsDivider()
+                            NuvioNavigationRow(
+                                title = "Restore Backup (JSON)",
+                                description = "Import previously exported Zuuvio JSON",
+                                icon = Icons.Rounded.Restore,
+                                onClick = { showImportDialog = true }
                             )
                         }
                     }
                 }
-                SettingsDivider()
-                SettingsToggleRow(
-                    title = "Hero Spotlight Carousel",
-                    subtitle = "Full-bleed auto-scrolling featured banner",
-                    checked = settings.showHeroBanner,
-                    onCheckedChange = { onSaveSettings(settings.copy(showHeroBanner = it)) }
-                )
-                SettingsDivider()
-                SettingsToggleRow(
-                    title = "Poster Rating Badges",
-                    subtitle = "Display IMDb/TMDB scores on artwork",
-                    checked = settings.showRatingBadges,
-                    onCheckedChange = { onSaveSettings(settings.copy(showRatingBadges = it)) }
-                )
-                SettingsDivider()
-                SettingsToggleRow(
-                    title = "Glass & Blur Overlays",
-                    subtitle = "Translucent floating bar & atmospheric fades",
-                    checked = settings.enableBlurEffects,
-                    onCheckedChange = { onSaveSettings(settings.copy(enableBlurEffects = it)) }
-                )
-            }
-        }
 
-        // Playback & Video Player Group
-        item {
-            SettingsGroup(header = "PLAYBACK") {
-                Column(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        IconSquare(Icons.Default.PlayCircle, Color(0xFF0A84FF))
-                        Text("Stream & Player Preferences", style = MaterialTheme.typography.titleMedium, color = NuvioTextPrimary)
-                    }
-                    Text("Preferred Quality", style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("Auto", "4K", "1080p", "720p").forEach { quality ->
-                            FilterChip(
-                                selected = settings.preferredQuality.equals(quality, ignoreCase = true),
-                                onClick = { onSaveSettings(settings.copy(preferredQuality = quality)) },
-                                shape = CircleShape,
-                                label = { Text(quality) }
-                            )
+                SettingsPage.APPEARANCE -> {
+                    item {
+                        SettingsSectionBlock("THEME ACCENT") {
+                            NuvioSettingsGroup {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        AccentPreset.entries.forEach { preset ->
+                                            val selected = settings.customAccentHex.isBlank() && settings.accentPreset == preset
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                modifier = Modifier.clickable {
+                                                    onSaveSettings(settings.copy(accentPreset = preset, customAccentHex = ""))
+                                                }
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(40.dp)
+                                                        .clip(CircleShape)
+                                                        .background(Color(preset.colorHex))
+                                                        .border(
+                                                            width = if (selected) 2.5.dp else 0.75.dp,
+                                                            color = if (selected) Color.White else Color.White.copy(alpha = 0.2f),
+                                                            shape = CircleShape
+                                                        ),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    if (selected) {
+                                                        Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
+                                                    }
+                                                }
+                                                Text(preset.label.substringBefore(" "), fontSize = 10.sp, color = NuvioTextSecondary)
+                                            }
+                                        }
+                                    }
+
+                                    var customHex by remember(settings.customAccentHex) { mutableStateOf(settings.customAccentHex) }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        OutlinedTextField(
+                                            value = customHex,
+                                            onValueChange = { customHex = it },
+                                            label = { Text("Custom Hex (#RRGGBB)") },
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Button(onClick = { onSaveSettings(settings.copy(customAccentHex = customHex.trim())) }) {
+                                            Text("Apply")
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
-                    Text("Preferred Audio", style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("eng" to "English", "hin" to "Hindi", "jpn" to "Japanese", "spa" to "Spanish").forEach { (code, label) ->
-                            FilterChip(
-                                selected = settings.preferredAudioLang == code,
-                                onClick = { onSaveSettings(settings.copy(preferredAudioLang = code)) },
-                                shape = CircleShape,
-                                label = { Text(label) }
-                            )
+
+                    item {
+                        SettingsSectionBlock("VISUAL EFFECTS") {
+                            NuvioSettingsGroup {
+                                NuvioToggleRow(
+                                    title = "Glass & Blur Surfaces",
+                                    subtitle = "Translucent floating nav bar & atmospheric fades",
+                                    checked = settings.enableBlurEffects,
+                                    onCheckedChange = { onSaveSettings(settings.copy(enableBlurEffects = it)) }
+                                )
+                            }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(10, 15, 30).forEach { sec ->
-                            FilterChip(
-                                selected = settings.seekIntervalSeconds == sec,
-                                onClick = { onSaveSettings(settings.copy(seekIntervalSeconds = sec)) },
-                                shape = CircleShape,
-                                label = { Text("Seek ${sec}s") }
-                            )
+                }
+
+                SettingsPage.LAYOUT -> {
+                    item {
+                        SettingsSectionBlock("HOMESCREEN") {
+                            NuvioSettingsGroup {
+                                NuvioToggleRow(
+                                    title = "Show Hero Spotlight",
+                                    subtitle = "Auto-scrolling featured carousel at top of Home",
+                                    checked = settings.showHeroBanner,
+                                    onCheckedChange = { onSaveSettings(settings.copy(showHeroBanner = it)) }
+                                )
+                                NuvioSettingsDivider()
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Hero Style", style = MaterialTheme.typography.bodyMedium, color = NuvioTextPrimary)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        HeroStyle.entries.forEach { style ->
+                                            FilterChip(
+                                                selected = settings.heroStyle == style,
+                                                onClick = { onSaveSettings(settings.copy(heroStyle = style)) },
+                                                shape = CircleShape,
+                                                label = { Text(style.label) }
+                                            )
+                                        }
+                                    }
+                                }
+                                NuvioSettingsDivider()
+                                NuvioToggleRow(
+                                    title = "Show Hero Overview",
+                                    subtitle = "Display synopsis text inside hero spotlight",
+                                    checked = settings.showHeroOverview,
+                                    onCheckedChange = { onSaveSettings(settings.copy(showHeroOverview = it)) }
+                                )
+                                NuvioSettingsDivider()
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Catalog Card Style", style = MaterialTheme.typography.bodyMedium, color = NuvioTextPrimary)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        CardStyle.entries.forEach { style ->
+                                            FilterChip(
+                                                selected = settings.cardStyle == style,
+                                                onClick = { onSaveSettings(settings.copy(cardStyle = style)) },
+                                                shape = CircleShape,
+                                                label = { Text(style.label) }
+                                            )
+                                        }
+                                    }
+                                }
+                                NuvioSettingsDivider()
+                                NuvioToggleRow(
+                                    title = "Poster Rating Badges",
+                                    subtitle = "Show IMDb/TMDB star scores on cards",
+                                    checked = settings.showRatingBadges,
+                                    onCheckedChange = { onSaveSettings(settings.copy(showRatingBadges = it)) }
+                                )
+                                NuvioSettingsDivider()
+                                NuvioToggleRow(
+                                    title = "Hide Card Titles",
+                                    subtitle = "Clean artwork-only rows on Home",
+                                    checked = settings.hideCardLabels,
+                                    onCheckedChange = { onSaveSettings(settings.copy(hideCardLabels = it)) }
+                                )
+                            }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(0.75f, 1.0f, 1.25f, 1.5f).forEach { speed ->
-                            FilterChip(
-                                selected = settings.defaultPlaybackSpeed == speed,
-                                onClick = { onSaveSettings(settings.copy(defaultPlaybackSpeed = speed)) },
-                                shape = CircleShape,
-                                label = { Text("${speed}x") }
+
+                    item {
+                        SettingsSectionBlock("DETAILS SCREEN") {
+                            NuvioSettingsGroup {
+                                NuvioToggleRow(
+                                    title = "Show Cast & Crew Row",
+                                    subtitle = "Display actor avatars on movie/series details",
+                                    checked = settings.showCastRow,
+                                    onCheckedChange = { onSaveSettings(settings.copy(showCastRow = it)) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                SettingsPage.CONTENT_DISCOVERY -> {
+                    item {
+                        NuvioSettingsGroup {
+                            NuvioToggleRow(
+                                title = "TMDB Auto-Enrichment",
+                                subtitle = "Fill missing artwork, cast & trailers via TMDB",
+                                checked = settings.tmdbAutoEnrich,
+                                onCheckedChange = { onSaveSettings(settings.copy(tmdbAutoEnrich = it)) }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioToggleRow(
+                                title = "Kids-Safe Genre Filter",
+                                subtitle = "Hide Horror, Crime & Thriller titles from catalogs",
+                                checked = settings.kidsSafeFilter,
+                                onCheckedChange = { onSaveSettings(settings.copy(kidsSafeFilter = it)) }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioToggleRow(
+                                title = "Open Cinema Demo Fallback",
+                                subtitle = "Show Creative Commons test streams if offline/empty",
+                                checked = settings.showDemoFallback,
+                                onCheckedChange = { onSaveSettings(settings.copy(showDemoFallback = it)) }
                             )
                         }
                     }
                 }
-                SettingsDivider()
-                SettingsToggleRow(
-                    title = "Hardware Acceleration",
-                    subtitle = "Use MediaCodec hardware video decoding",
-                    checked = settings.hardwareAcceleration,
-                    onCheckedChange = { onSaveSettings(settings.copy(hardwareAcceleration = it)) }
-                )
-                SettingsDivider()
-                SettingsToggleRow(
-                    title = "Auto-Play Next Episode",
-                    subtitle = "Automatically queue next episode",
-                    checked = settings.autoPlayNextEpisode,
-                    onCheckedChange = { onSaveSettings(settings.copy(autoPlayNextEpisode = it)) }
-                )
-                SettingsDivider()
-                SettingsToggleRow(
-                    title = "Auto-Skip Intro Button",
-                    subtitle = "Show quick Skip Intro overlay",
-                    checked = settings.autoSkipIntro,
-                    onCheckedChange = { onSaveSettings(settings.copy(autoSkipIntro = it)) }
-                )
-                SettingsDivider()
-                SettingsToggleRow(
-                    title = "Picture-in-Picture (PiP)",
-                    subtitle = "Mini floating player mode",
-                    checked = settings.enablePip,
-                    onCheckedChange = { onSaveSettings(settings.copy(enablePip = it)) }
-                )
-                SettingsDivider()
-                SettingsToggleRow(
-                    title = "External Player Default",
-                    subtitle = "Open streams directly in VLC / MX Player",
-                    checked = settings.useExternalPlayer,
-                    onCheckedChange = { onSaveSettings(settings.copy(useExternalPlayer = it)) }
-                )
-            }
-        }
 
-        // Subtitles Group
-        item {
-            SettingsGroup(header = "SUBTITLES") {
-                Column(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        IconSquare(Icons.Default.Subtitles, Color(0xFF30D158))
-                        Text("Subtitle Styling & Language", style = MaterialTheme.typography.titleMedium, color = NuvioTextPrimary)
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("off" to "Off / Addons", "eng" to "English", "hin" to "Hindi", "spa" to "Spanish").forEach { (code, label) ->
-                            FilterChip(
-                                selected = settings.preferredSubtitleLang == code,
-                                onClick = { onSaveSettings(settings.copy(preferredSubtitleLang = code)) },
-                                shape = CircleShape,
-                                label = { Text(label) }
+                SettingsPage.PLAYBACK -> {
+                    item {
+                        NuvioSettingsGroup {
+                            NuvioNavigationRow(
+                                title = "Player",
+                                description = "Hardware decode, speed (${settings.defaultPlaybackSpeed}x), seek (${settings.seekIntervalSeconds}s) & PiP",
+                                icon = Icons.Rounded.SmartDisplay,
+                                onClick = { currentPage = SettingsPage.PLAYBACK_PLAYER }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioNavigationRow(
+                                title = "Stream Selection",
+                                description = "Preferred quality: ${settings.preferredQuality}",
+                                icon = Icons.Rounded.Tune,
+                                onClick = { currentPage = SettingsPage.PLAYBACK_STREAM_SELECTION }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioNavigationRow(
+                                title = "Up Next",
+                                description = if (settings.autoPlayNextEpisode) "Auto-play enabled (${settings.nextEpisodePromptSeconds}s prompt)" else "Auto-play disabled",
+                                icon = Icons.Rounded.SkipNext,
+                                onClick = { currentPage = SettingsPage.PLAYBACK_UP_NEXT }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioNavigationRow(
+                                title = "Skip Segments",
+                                description = if (settings.autoSkipIntro) "Skip Intro enabled (${settings.introEndSeconds}s)" else "Disabled",
+                                icon = Icons.Rounded.FastForward,
+                                onClick = { currentPage = SettingsPage.PLAYBACK_SKIP }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioNavigationRow(
+                                title = "Interface & Gestures",
+                                description = "Clock/end-time overlay, brightness & volume swipes",
+                                icon = Icons.Rounded.PlayArrow,
+                                onClick = { currentPage = SettingsPage.PLAYBACK_INTERFACE }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioNavigationRow(
+                                title = "Audio",
+                                description = "Preferred language: ${settings.preferredAudioLang.uppercase()}",
+                                icon = Icons.Rounded.Audiotrack,
+                                onClick = { currentPage = SettingsPage.PLAYBACK_AUDIO }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioNavigationRow(
+                                title = "Subtitles",
+                                description = "Language: ${settings.preferredSubtitleLang.uppercase()} • ${settings.subtitleFontSizeSp.toInt()}sp",
+                                icon = Icons.Rounded.Subtitles,
+                                onClick = { currentPage = SettingsPage.PLAYBACK_SUBTITLES }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioNavigationRow(
+                                title = "Video & Buffer",
+                                description = "${settings.defaultAspectMode.label} • ${settings.bufferPreset.label}",
+                                icon = Icons.Rounded.AspectRatio,
+                                onClick = { currentPage = SettingsPage.PLAYBACK_VIDEO }
                             )
                         }
-                    }
-                    Text("Size: ${settings.subtitleFontSizeSp.toInt()} sp", style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
-                    Slider(
-                        value = settings.subtitleFontSizeSp,
-                        onValueChange = { onSaveSettings(settings.copy(subtitleFontSizeSp = it)) },
-                        valueRange = 12f..30f
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SubtitleColorPreset.entries.forEach { colorPreset ->
-                            FilterChip(
-                                selected = settings.subtitleColorPreset == colorPreset,
-                                onClick = { onSaveSettings(settings.copy(subtitleColorPreset = colorPreset)) },
-                                shape = CircleShape,
-                                label = { Text(colorPreset.label) }
-                            )
-                        }
-                    }
-                    Text("Background Opacity: ${(settings.subtitleBgOpacity * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
-                    Slider(
-                        value = settings.subtitleBgOpacity,
-                        onValueChange = { onSaveSettings(settings.copy(subtitleBgOpacity = it)) },
-                        valueRange = 0f..1f
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text("Delay: ${settings.subtitleDelayMs} ms", style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary, modifier = Modifier.weight(1f))
-                        OutlinedButton(onClick = { onSaveSettings(settings.copy(subtitleDelayMs = settings.subtitleDelayMs - 500L)) }) { Text("-0.5s") }
-                        OutlinedButton(onClick = { onSaveSettings(settings.copy(subtitleDelayMs = 0L)) }) { Text("0") }
-                        OutlinedButton(onClick = { onSaveSettings(settings.copy(subtitleDelayMs = settings.subtitleDelayMs + 500L)) }) { Text("+0.5s") }
                     }
                 }
-            }
-        }
 
-        // Metadata, Catalogs & Tracking Sync Group
-        item {
-            SettingsGroup(header = "METADATA & TRACKING SYNC") {
-                SettingsActionRow(
-                    icon = Icons.Default.Key,
-                    iconBg = Color(0xFFFF9F0A),
-                    title = "TMDB, Trakt & SIMKL Keys",
-                    subtitle = if (settings.tmdbApiKey.isBlank()) "Tap to configure API keys" else "TMDB key configured",
-                    onClick = { showKeysDialog = true }
-                )
-                SettingsDivider()
-                SettingsToggleRow(
-                    title = "TMDB Auto-Enrichment",
-                    subtitle = "Fill missing artwork, cast & trailers via TMDB",
-                    checked = settings.tmdbAutoEnrich,
-                    onCheckedChange = { onSaveSettings(settings.copy(tmdbAutoEnrich = it)) }
-                )
-                SettingsDivider()
-                SettingsToggleRow(
-                    title = "Trakt & SIMKL Auto-Scrobble",
-                    subtitle = "Sync watch status automatically when enabled",
-                    checked = settings.traktSyncEnabled || settings.simklSyncEnabled,
-                    onCheckedChange = {
-                        onSaveSettings(settings.copy(traktSyncEnabled = it, simklSyncEnabled = it, autoScrobble = it))
+                SettingsPage.PLAYBACK_PLAYER -> {
+                    item {
+                        NuvioSettingsGroup {
+                            NuvioToggleRow(
+                                title = "Hardware Acceleration",
+                                subtitle = "Prefer MediaCodec hardware video decoders",
+                                checked = settings.hardwareAcceleration,
+                                onCheckedChange = { onSaveSettings(settings.copy(hardwareAcceleration = it)) }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioToggleRow(
+                                title = "Picture-in-Picture (PiP)",
+                                subtitle = "Show PiP button in player top bar",
+                                checked = settings.enablePip,
+                                onCheckedChange = { onSaveSettings(settings.copy(enablePip = it)) }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioToggleRow(
+                                title = "Use External Player by Default",
+                                subtitle = "Launch streams directly in VLC / MX Player",
+                                checked = settings.useExternalPlayer,
+                                onCheckedChange = { onSaveSettings(settings.copy(useExternalPlayer = it)) }
+                            )
+                            NuvioSettingsDivider()
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Seek Interval", style = MaterialTheme.typography.bodyMedium, color = NuvioTextPrimary)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf(5, 10, 15, 30).forEach { sec ->
+                                        FilterChip(
+                                            selected = settings.seekIntervalSeconds == sec,
+                                            onClick = { onSaveSettings(settings.copy(seekIntervalSeconds = sec)) },
+                                            shape = CircleShape,
+                                            label = { Text("${sec}s") }
+                                        )
+                                    }
+                                }
+                                Text("Default Playback Speed", style = MaterialTheme.typography.bodyMedium, color = NuvioTextPrimary)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf(0.75f, 1.0f, 1.25f, 1.5f).forEach { speed ->
+                                        FilterChip(
+                                            selected = settings.defaultPlaybackSpeed == speed,
+                                            onClick = { onSaveSettings(settings.copy(defaultPlaybackSpeed = speed)) },
+                                            shape = CircleShape,
+                                            label = { Text("${speed}x") }
+                                        )
+                                    }
+                                }
+                                Text("Controls Auto-Hide Delay", style = MaterialTheme.typography.bodyMedium, color = NuvioTextPrimary)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf(3, 4, 6, 8).forEach { sec ->
+                                        FilterChip(
+                                            selected = settings.controlsHideDelaySeconds == sec,
+                                            onClick = { onSaveSettings(settings.copy(controlsHideDelaySeconds = sec)) },
+                                            shape = CircleShape,
+                                            label = { Text("${sec}s") }
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
-                )
-                SettingsDivider()
-                SettingsToggleRow(
-                    title = "Kids-Safe Genre Filter",
-                    subtitle = "Filter mature genres from Home & Search",
-                    checked = settings.kidsSafeFilter,
-                    onCheckedChange = { onSaveSettings(settings.copy(kidsSafeFilter = it)) }
-                )
-                SettingsDivider()
-                SettingsToggleRow(
-                    title = "Demo Showcase Fallback",
-                    subtitle = "Show open-source test films when offline",
-                    checked = settings.showDemoFallback,
-                    onCheckedChange = { onSaveSettings(settings.copy(showDemoFallback = it)) }
-                )
+                }
+
+                SettingsPage.PLAYBACK_STREAM_SELECTION -> {
+                    item {
+                        NuvioSettingsGroup {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Preferred Quality", style = MaterialTheme.typography.bodyMedium, color = NuvioTextPrimary)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("Auto", "4K", "1080p", "720p").forEach { q ->
+                                        FilterChip(
+                                            selected = settings.preferredQuality.equals(q, ignoreCase = true),
+                                            onClick = { onSaveSettings(settings.copy(preferredQuality = q)) },
+                                            shape = CircleShape,
+                                            label = { Text(q) }
+                                        )
+                                    }
+                                }
+                            }
+                            NuvioSettingsDivider()
+                            NuvioToggleRow(
+                                title = "Auto-Sort Streams by Quality",
+                                subtitle = "Prioritize your preferred resolution at the top",
+                                checked = settings.autoSortStreamsByQuality,
+                                onCheckedChange = { onSaveSettings(settings.copy(autoSortStreamsByQuality = it)) }
+                            )
+                        }
+                    }
+                }
+
+                SettingsPage.PLAYBACK_UP_NEXT -> {
+                    item {
+                        NuvioSettingsGroup {
+                            NuvioToggleRow(
+                                title = "Auto-Play Next Episode",
+                                subtitle = "Automatically play the next episode when finished",
+                                checked = settings.autoPlayNextEpisode,
+                                onCheckedChange = { onSaveSettings(settings.copy(autoPlayNextEpisode = it)) }
+                            )
+                            NuvioSettingsDivider()
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Next Episode Overlay Timing", style = MaterialTheme.typography.bodyMedium, color = NuvioTextPrimary)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf(15, 30, 45, 60).forEach { sec ->
+                                        FilterChip(
+                                            selected = settings.nextEpisodePromptSeconds == sec,
+                                            onClick = { onSaveSettings(settings.copy(nextEpisodePromptSeconds = sec)) },
+                                            shape = CircleShape,
+                                            label = { Text("${sec}s left") }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                SettingsPage.PLAYBACK_SKIP -> {
+                    item {
+                        NuvioSettingsGroup {
+                            NuvioToggleRow(
+                                title = "Auto-Skip Intro Button",
+                                subtitle = "Display Skip Intro pill during opening sequence",
+                                checked = settings.autoSkipIntro,
+                                onCheckedChange = { onSaveSettings(settings.copy(autoSkipIntro = it)) }
+                            )
+                            NuvioSettingsDivider()
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Intro End Timestamp", style = MaterialTheme.typography.bodyMedium, color = NuvioTextPrimary)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf(85, 95, 110, 120).forEach { sec ->
+                                        FilterChip(
+                                            selected = settings.introEndSeconds == sec,
+                                            onClick = { onSaveSettings(settings.copy(introEndSeconds = sec)) },
+                                            shape = CircleShape,
+                                            label = { Text("${sec}s") }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                SettingsPage.PLAYBACK_INTERFACE -> {
+                    item {
+                        NuvioSettingsGroup {
+                            NuvioToggleRow(
+                                title = "Clock & End-Time Overlay",
+                                subtitle = "Show current time & estimated finish time in player",
+                                checked = settings.showPlayerClockEndTime,
+                                onCheckedChange = { onSaveSettings(settings.copy(showPlayerClockEndTime = it)) }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioToggleRow(
+                                title = "Brightness Swipe Gesture",
+                                subtitle = "Swipe vertically on left half to adjust brightness",
+                                checked = settings.enableBrightnessGesture,
+                                onCheckedChange = { onSaveSettings(settings.copy(enableBrightnessGesture = it)) }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioToggleRow(
+                                title = "Volume Swipe Gesture",
+                                subtitle = "Swipe vertically on right half to adjust volume",
+                                checked = settings.enableVolumeGesture,
+                                onCheckedChange = { onSaveSettings(settings.copy(enableVolumeGesture = it)) }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioToggleRow(
+                                title = "Double-Tap to Seek",
+                                subtitle = "Double-tap left/right edges to jump",
+                                checked = settings.enableDoubleTapSeek,
+                                onCheckedChange = { onSaveSettings(settings.copy(enableDoubleTapSeek = it)) }
+                            )
+                        }
+                    }
+                }
+
+                SettingsPage.PLAYBACK_AUDIO -> {
+                    item {
+                        NuvioSettingsGroup {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Preferred Audio Language", style = MaterialTheme.typography.bodyMedium, color = NuvioTextPrimary)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("eng" to "English", "hin" to "Hindi", "jpn" to "Japanese", "spa" to "Spanish", "" to "Original").forEach { (code, label) ->
+                                        FilterChip(
+                                            selected = settings.preferredAudioLang == code,
+                                            onClick = { onSaveSettings(settings.copy(preferredAudioLang = code)) },
+                                            shape = CircleShape,
+                                            label = { Text(label) }
+                                        )
+                                    }
+                                }
+                            }
+                            NuvioSettingsDivider()
+                            NuvioToggleRow(
+                                title = "Night Mode Audio",
+                                subtitle = "Normalize dynamic range for late-night viewing",
+                                checked = settings.nightModeAudio,
+                                onCheckedChange = { onSaveSettings(settings.copy(nightModeAudio = it)) }
+                            )
+                        }
+                    }
+                }
+
+                SettingsPage.PLAYBACK_SUBTITLES -> {
+                    item {
+                        NuvioSettingsGroup {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Default Subtitle Language", style = MaterialTheme.typography.bodyMedium, color = NuvioTextPrimary)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("off" to "Off / Addons", "eng" to "English", "hin" to "Hindi", "spa" to "Spanish").forEach { (code, label) ->
+                                        FilterChip(
+                                            selected = settings.preferredSubtitleLang == code,
+                                            onClick = { onSaveSettings(settings.copy(preferredSubtitleLang = code)) },
+                                            shape = CircleShape,
+                                            label = { Text(label) }
+                                        )
+                                    }
+                                }
+                                Text("Font Size: ${settings.subtitleFontSizeSp.toInt()} sp", style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
+                                Slider(
+                                    value = settings.subtitleFontSizeSp,
+                                    onValueChange = { onSaveSettings(settings.copy(subtitleFontSizeSp = it)) },
+                                    valueRange = 12f..30f
+                                )
+                                Text("Text Color", style = MaterialTheme.typography.bodyMedium, color = NuvioTextPrimary)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SubtitleColorPreset.entries.forEach { preset ->
+                                        FilterChip(
+                                            selected = settings.subtitleColorPreset == preset,
+                                            onClick = { onSaveSettings(settings.copy(subtitleColorPreset = preset)) },
+                                            shape = CircleShape,
+                                            label = { Text(preset.label) }
+                                        )
+                                    }
+                                }
+                                Text("Background Opacity: ${(settings.subtitleBgOpacity * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
+                                Slider(
+                                    value = settings.subtitleBgOpacity,
+                                    onValueChange = { onSaveSettings(settings.copy(subtitleBgOpacity = it)) },
+                                    valueRange = 0f..1f
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Delay: ${settings.subtitleDelayMs} ms", style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary, modifier = Modifier.weight(1f))
+                                    OutlinedButton(onClick = { onSaveSettings(settings.copy(subtitleDelayMs = settings.subtitleDelayMs - 500L)) }) { Text("-0.5s") }
+                                    OutlinedButton(onClick = { onSaveSettings(settings.copy(subtitleDelayMs = 0L)) }) { Text("0") }
+                                    OutlinedButton(onClick = { onSaveSettings(settings.copy(subtitleDelayMs = settings.subtitleDelayMs + 500L)) }) { Text("+0.5s") }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                SettingsPage.PLAYBACK_VIDEO -> {
+                    item {
+                        NuvioSettingsGroup {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Default Aspect Mode", style = MaterialTheme.typography.bodyMedium, color = NuvioTextPrimary)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    AspectMode.entries.forEach { mode ->
+                                        FilterChip(
+                                            selected = settings.defaultAspectMode == mode,
+                                            onClick = { onSaveSettings(settings.copy(defaultAspectMode = mode)) },
+                                            shape = CircleShape,
+                                            label = { Text(mode.label) }
+                                        )
+                                    }
+                                }
+                                Text("Buffer Profile", style = MaterialTheme.typography.bodyMedium, color = NuvioTextPrimary)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    BufferPreset.entries.forEach { preset ->
+                                        FilterChip(
+                                            selected = settings.bufferPreset == preset,
+                                            onClick = { onSaveSettings(settings.copy(bufferPreset = preset)) },
+                                            shape = CircleShape,
+                                            label = { Text(preset.label) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                SettingsPage.DOWNLOADS -> {
+                    item {
+                        NuvioSettingsGroup {
+                            NuvioNavigationRow(
+                                title = "Clear Image Cache",
+                                description = "Remove cached poster and backdrop artwork",
+                                icon = Icons.Rounded.CleaningServices,
+                                onClick = { onClearImageCache(context) }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioNavigationRow(
+                                title = "Clear Watch History",
+                                description = "Reset Continue Watching for ${activeProfile.name}",
+                                icon = Icons.Rounded.DeleteSweep,
+                                onClick = onClearHistory
+                            )
+                        }
+                    }
+                }
+
+                SettingsPage.INTEGRATIONS -> {
+                    item {
+                        NuvioSettingsGroup {
+                            NuvioNavigationRow(
+                                title = "Configure API Keys (TMDB / Trakt / SIMKL)",
+                                description = if (settings.tmdbApiKey.isBlank()) "TMDB key not set — tap to configure" else "TMDB key active",
+                                icon = Icons.Rounded.Key,
+                                onClick = { showKeysDialog = true }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioToggleRow(
+                                title = "Trakt Sync",
+                                subtitle = "Sync watchlist & watched history with Trakt",
+                                checked = settings.traktSyncEnabled,
+                                onCheckedChange = { onSaveSettings(settings.copy(traktSyncEnabled = it)) }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioToggleRow(
+                                title = "SIMKL Sync",
+                                subtitle = "Sync movies, series & anime with SIMKL",
+                                checked = settings.simklSyncEnabled,
+                                onCheckedChange = { onSaveSettings(settings.copy(simklSyncEnabled = it)) }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioToggleRow(
+                                title = "Auto-Scrobble Playback",
+                                subtitle = "Automatically track playback progress",
+                                checked = settings.autoScrobble,
+                                onCheckedChange = { onSaveSettings(settings.copy(autoScrobble = it)) }
+                            )
+                        }
+                    }
+                }
+
+                SettingsPage.ADVANCED -> {
+                    item {
+                        NuvioSettingsGroup {
+                            NuvioToggleRow(
+                                title = "External Player Default",
+                                subtitle = "Route streams to VLC / MX Player",
+                                checked = settings.useExternalPlayer,
+                                onCheckedChange = { onSaveSettings(settings.copy(useExternalPlayer = it)) }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioNavigationRow(
+                                title = "LAN Cleartext HTTP Support",
+                                description = "Enabled for local media servers (Plex/Jellyfin/HTTP)",
+                                icon = Icons.Rounded.CloudSync,
+                                onClick = {}
+                            )
+                            NuvioSettingsDivider()
+                            NuvioNavigationRow(
+                                title = "Reset All Settings",
+                                description = "Restore default Zuuvio appearance & playback settings",
+                                icon = Icons.Rounded.RestartAlt,
+                                onClick = { showResetConfirm = true }
+                            )
+                        }
+                    }
+                }
+
+                SettingsPage.ABOUT -> {
+                    item {
+                        NuvioSettingsGroup {
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("Zuuvio", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                Text("Version 1.0.0 • com.zuuvio.app", style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = "Zuuvio is a Nuvio-inspired open media aggregator built with Kotlin, Jetpack Compose, and AndroidX Media3. It does not host or distribute media content; users connect their own metadata keys and Stremio-compatible HTTP addons.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = NuvioTextSecondary
+                                )
+                            }
+                        }
+                    }
+                }
+
+                SettingsPage.ROOT -> Unit
             }
         }
 
-        // Storage & Backup Group
-        item {
-            SettingsGroup(header = "STORAGE & BACKUP") {
-                SettingsActionRow(
-                    icon = Icons.Default.Backup,
-                    iconBg = Color(0xFF64D2FF),
-                    title = "Export Backup (JSON)",
-                    subtitle = "Copy profiles, addons, library & settings",
-                    onClick = onExportBackup
-                )
-                SettingsDivider()
-                SettingsActionRow(
-                    icon = Icons.Default.Restore,
-                    iconBg = Color(0xFF32D74B),
-                    title = "Restore Backup (JSON)",
-                    subtitle = "Import previously exported Zuuvio JSON",
-                    onClick = { showImportDialog = true }
-                )
-                SettingsDivider()
-                SettingsActionRow(
-                    icon = Icons.Default.CleaningServices,
-                    iconBg = Color(0xFFFF9F0A),
-                    title = "Clear Image Cache",
-                    subtitle = "Free cached posters and backdrops",
-                    onClick = { onClearImageCache(context) }
-                )
-                SettingsDivider()
-                SettingsActionRow(
-                    icon = Icons.Default.DeleteSweep,
-                    iconBg = Color(0xFFFF453A),
-                    title = "Clear Watch History",
-                    subtitle = "Reset Continue Watching for ${activeProfile.name}",
-                    onClick = onClearHistory
-                )
-            }
+        item(key = "footer") {
+            Text(
+                text = "Zuuvio v1.0.0 • com.zuuvio.app",
+                style = MaterialTheme.typography.labelMedium,
+                color = NuvioTextSecondary.copy(alpha = 0.6f),
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+            )
         }
     }
 
@@ -464,7 +1082,7 @@ fun SettingsScreen(
 
         AlertDialog(
             onDismissRequest = { showKeysDialog = false },
-            title = { Text("Metadata & Sync Keys") },
+            title = { Text("Metadata & Tracking Keys") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
@@ -519,7 +1137,7 @@ fun SettingsScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Copy this JSON to save your profiles, addons, library, and settings:",
+                        text = "Copy this JSON to save your profiles, addons, library & settings:",
                         style = MaterialTheme.typography.bodyMedium,
                         color = NuvioTextSecondary
                     )
@@ -589,83 +1207,118 @@ fun SettingsScreen(
             }
         )
     }
+
+    if (showResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            title = { Text("Reset All Settings?") },
+            text = { Text("This restores appearance, playback, subtitles, and integration toggles to defaults. Profiles and addons are kept.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onResetSettings()
+                        showResetConfirm = false
+                    }
+                ) {
+                    Text("Reset")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) { Text("Cancel") }
+            }
+        )
+    }
 }
 
 @Composable
-private fun SettingsGroup(
-    header: String,
-    content: @Composable ColumnScope.() -> Unit
+private fun SettingsSectionBlock(
+    title: String,
+    content: @Composable () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = header,
+            text = title,
             fontSize = 11.sp,
             letterSpacing = 1.sp,
             fontWeight = FontWeight.SemiBold,
             color = NuvioTextSecondary,
             modifier = Modifier.padding(horizontal = 6.dp)
         )
-        Surface(
-            color = NuvioSurface,
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
-        ) {
-            Column(content = content)
-        }
+        content()
     }
 }
 
 @Composable
-private fun SettingsDivider() {
+private fun NuvioSettingsGroup(
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(
+        color = NuvioSurface,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.08f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(content = content)
+    }
+}
+
+@Composable
+private fun NuvioSettingsDivider() {
     HorizontalDivider(
         color = Color.White.copy(alpha = 0.06f),
         thickness = 0.5.dp,
-        modifier = Modifier.padding(horizontal = 14.dp)
+        modifier = Modifier.padding(horizontal = 16.dp)
     )
 }
 
 @Composable
-private fun IconSquare(icon: ImageVector, bgColor: Color) {
-    Box(
-        modifier = Modifier
-            .size(32.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .background(bgColor.copy(alpha = 0.2f)),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(icon, contentDescription = null, tint = bgColor, modifier = Modifier.size(18.dp))
-    }
-}
-
-@Composable
-private fun SettingsActionRow(
-    icon: ImageVector,
-    iconBg: Color,
+private fun NuvioNavigationRow(
     title: String,
-    subtitle: String,
+    description: String?,
+    icon: ImageVector,
     onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        IconSquare(icon, iconBg)
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.titleMedium, color = NuvioTextPrimary)
-            Text(text = subtitle, style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
         }
-        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = NuvioTextSecondary)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = NuvioTextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!description.isNullOrBlank()) {
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = NuvioTextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = NuvioTextSecondary)
     }
 }
 
 @Composable
-private fun SettingsToggleRow(
+private fun NuvioToggleRow(
     title: String,
     subtitle: String,
     checked: Boolean,
@@ -674,7 +1327,7 @@ private fun SettingsToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {

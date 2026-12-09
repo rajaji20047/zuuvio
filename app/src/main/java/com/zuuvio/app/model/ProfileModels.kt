@@ -5,16 +5,41 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class AccentPreset(val label: String, val colorHex: Long) {
     VIOLET("Zuuvio Violet", 0xFF7C4DFF),
-    CYAN("Electric Cyan", 0xFF00B8D4),
-    CRIMSON("Cinema Red", 0xFFE50914),
-    EMERALD("Emerald", 0xFF00C853),
-    AMBER("Amber Gold", 0xFFFFAB00)
+    CRIMSON("Crimson", 0xFFE50914),
+    OCEAN("Ocean", 0xFF0A84FF),
+    EMERALD("Emerald", 0xFF30D158),
+    AMBER("Amber", 0xFFFF9F0A),
+    ROSE("Rose", 0xFFFF375F),
+    AMETHYST("Amethyst", 0xFFBF5AF2),
+    ARCTIC("Arctic Blue", 0xFF64D2FF),
+    SUNSET("Sunset", 0xFFFF6B4A),
+    GRAPHITE("Monochrome", 0xFFE5E5EA)
 }
 
 @Serializable
 enum class CardStyle(val label: String) {
     POSTER("Poster (2:3)"),
     LANDSCAPE("Landscape (16:9)")
+}
+
+@Serializable
+enum class HeroStyle(val label: String) {
+    FULL_BLEED("Full Bleed"),
+    CARD("Rounded Card")
+}
+
+@Serializable
+enum class AspectMode(val label: String) {
+    FIT("Fit"),
+    FILL("Fill"),
+    ZOOM("Zoom")
+}
+
+@Serializable
+enum class BufferPreset(val label: String, val minBufferMs: Int, val maxBufferMs: Int) {
+    LOW_LATENCY("Low Latency", 5_000, 15_000),
+    BALANCED("Balanced", 15_000, 50_000),
+    HIGH("High Buffer", 30_000, 90_000)
 }
 
 @Serializable
@@ -35,44 +60,81 @@ data class UserProfile(
 
 @Serializable
 data class AppSettings(
-    // Appearance & Layout
+    // Appearance & Look
     val accentPreset: AccentPreset = AccentPreset.VIOLET,
-    val showHeroBanner: Boolean = true,
-    val cardStyle: CardStyle = CardStyle.POSTER,
-    val showRatingBadges: Boolean = true,
+    val customAccentHex: String = "",
     val enableBlurEffects: Boolean = true,
 
-    // Playback & Player
-    val preferredQuality: String = "1080p",
-    val preferredAudioLang: String = "eng",
-    val autoPlayNextEpisode: Boolean = true,
-    val seekIntervalSeconds: Int = 10,
-    val defaultPlaybackSpeed: Float = 1.0f,
+    // Layout (Homescreen & Details)
+    val showHeroBanner: Boolean = true,
+    val heroStyle: HeroStyle = HeroStyle.FULL_BLEED,
+    val showHeroOverview: Boolean = true,
+    val cardStyle: CardStyle = CardStyle.POSTER,
+    val showRatingBadges: Boolean = true,
+    val hideCardLabels: Boolean = false,
+    val showCastRow: Boolean = true,
+
+    // Playback -> Player
     val hardwareAcceleration: Boolean = true,
+    val defaultPlaybackSpeed: Float = 1.0f,
+    val seekIntervalSeconds: Int = 10,
+    val controlsHideDelaySeconds: Int = 4,
     val enablePip: Boolean = true,
     val useExternalPlayer: Boolean = false,
-    val autoSkipIntro: Boolean = true,
 
-    // Subtitles
+    // Playback -> Stream Selection
+    val preferredQuality: String = "1080p",
+    val autoSortStreamsByQuality: Boolean = true,
+
+    // Playback -> Up Next & Skip Segments
+    val autoPlayNextEpisode: Boolean = true,
+    val nextEpisodePromptSeconds: Int = 45,
+    val autoSkipIntro: Boolean = true,
+    val introEndSeconds: Int = 95,
+
+    // Playback -> Interface & Gestures
+    val showPlayerClockEndTime: Boolean = true,
+    val enableBrightnessGesture: Boolean = true,
+    val enableVolumeGesture: Boolean = true,
+    val enableDoubleTapSeek: Boolean = true,
+
+    // Playback -> Audio
+    val preferredAudioLang: String = "eng",
+    val nightModeAudio: Boolean = false,
+
+    // Playback -> Subtitles
     val preferredSubtitleLang: String = "eng",
     val subtitleFontSizeSp: Float = 18f,
     val subtitleColorPreset: SubtitleColorPreset = SubtitleColorPreset.WHITE,
     val subtitleBgOpacity: Float = 0.55f,
     val subtitleDelayMs: Long = 0L,
 
-    // Catalogs & TMDB Enrichment
+    // Playback -> Video & Buffer
+    val defaultAspectMode: AspectMode = AspectMode.FIT,
+    val bufferPreset: BufferPreset = BufferPreset.BALANCED,
+
+    // Content & Discovery
     val tmdbAutoEnrich: Boolean = true,
     val tmdbApiKey: String = "",
     val showDemoFallback: Boolean = true,
     val kidsSafeFilter: Boolean = false,
 
-    // Trakt & SIMKL Sync
+    // Integrations (Trakt & SIMKL)
     val traktSyncEnabled: Boolean = false,
     val traktClientId: String = "",
     val simklSyncEnabled: Boolean = false,
     val simklClientId: String = "",
     val autoScrobble: Boolean = true
-)
+) {
+    fun resolvedAccentColorHex(): Long {
+        val hex = customAccentHex.trim().removePrefix("#")
+        if (hex.length == 6) {
+            val parsed = hex.toLongOrNull(16)
+            if (parsed != null) return 0xFF000000L or parsed
+        }
+        return accentPreset.colorHex
+    }
+}
 
 @Serializable
 data class ProfileLibraryState(

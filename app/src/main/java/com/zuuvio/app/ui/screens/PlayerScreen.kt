@@ -113,6 +113,7 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -120,6 +121,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import com.zuuvio.app.model.AppSettings
+import com.zuuvio.app.model.AspectMode
 import com.zuuvio.app.model.Episode
 import com.zuuvio.app.model.StreamSource
 import com.zuuvio.app.ui.theme.NuvioSecondary
@@ -169,8 +171,16 @@ fun PlayerScreen(
     var showControls by remember { mutableStateOf(true) }
     var isLocked by remember { mutableStateOf(false) }
     var activeSheet by remember { mutableStateOf(PlayerSheet.NONE) }
-    var playbackSpeed by remember { mutableFloatStateOf(settings.defaultPlaybackSpeed) }
-    var resizeModeIndex by remember { mutableIntStateOf(0) }
+    var playbackSpeed by remember(settings.defaultPlaybackSpeed) { mutableFloatStateOf(settings.defaultPlaybackSpeed) }
+    var resizeModeIndex by remember(settings.defaultAspectMode) {
+        mutableIntStateOf(
+            when (settings.defaultAspectMode) {
+                AspectMode.FIT -> 0
+                AspectMode.FILL -> 1
+                AspectMode.ZOOM -> 2
+            }
+        )
+    }
     var subtitleSizeSp by remember(settings.subtitleFontSizeSp) { mutableFloatStateOf(settings.subtitleFontSizeSp) }
     var interactionTick by remember { mutableIntStateOf(0) }
 
@@ -236,8 +246,18 @@ fun PlayerScreen(
             .setSubtitleConfigurations(subtitleConfigs)
             .build()
 
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                settings.bufferPreset.minBufferMs,
+                settings.bufferPreset.maxBufferMs,
+                2_500,
+                5_000
+            )
+            .build()
+
         ExoPlayer.Builder(context, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
+            .setLoadControl(loadControl)
             .build()
             .apply {
                 trackSelectionParameters = trackSelectionParameters.buildUpon().apply {
@@ -327,10 +347,10 @@ fun PlayerScreen(
         }
     }
 
-    // Auto-hide controls after 4.5s
-    LaunchedEffect(showControls, isPlaying, activeSheet, interactionTick) {
+    // Auto-hide controls after configured delay
+    LaunchedEffect(showControls, isPlaying, activeSheet, interactionTick, settings.controlsHideDelaySeconds) {
         if (showControls && isPlaying && activeSheet == PlayerSheet.NONE) {
-            delay(4500L)
+            delay(settings.controlsHideDelaySeconds.coerceIn(2, 15) * 1000L)
             showControls = false
         }
     }
@@ -379,7 +399,7 @@ fun PlayerScreen(
                         showControls = !showControls
                     },
                     onDoubleTap = { offset ->
-                        if (isLocked) return@detectTapGestures
+                        if (isLocked || !settings.enableDoubleTapSeek) return@detectTapGestures
                         interactionTick++
                         val isLeft = offset.x < size.width / 2f
                         if (isLeft) {
@@ -392,8 +412,8 @@ fun PlayerScreen(
                     }
                 )
             }
-            .pointerInput(isLocked) {
-                if (isLocked) return@pointerInput
+            .pointerInput(isLocked, settings.enableBrightnessGesture, settings.enableVolumeGesture) {
+                if (isLocked || (!settings.enableBrightnessGesture && !settings.enableVolumeGesture)) return@pointerInput
                 var startX = 0f
                 var brightnessValue = activity?.window?.attributes?.screenBrightness?.takeIf { it >= 0f } ?: 0.5f
                 var maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
@@ -408,7 +428,7 @@ fun PlayerScreen(
                     },
                     onVerticalDrag = { _, dragAmount ->
                         val delta = -dragAmount / (size.height.coerceAtLeast(1) * 0.7f)
-                        if (startX < size.width / 2f) {
+                        if (startX < size.width / 2f && settings.enableBrightnessGesture) {
                             brightnessValue = (brightnessValue + delta).coerceIn(0.02f, 1.0f)
                             activity?.window?.let { win ->
                                 val lp = win.attributes
@@ -416,7 +436,7 @@ fun PlayerScreen(
                                 win.attributes = lp
                             }
                             brightnessHud = brightnessValue
-                        } else {
+                        } else if (startX >= size.width / 2f && settings.enableVolumeGesture) {
                             volFraction = (volFraction + delta).coerceIn(0f, 1f)
                             val targetVol = (volFraction * maxVol).roundToInt()
                             audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetVol, 0)
@@ -509,9 +529,10 @@ fun PlayerScreen(
         }
 
         // Skip Intro Overlay
-        if (!isLocked && settings.autoSkipIntro && currentPosMs in 5_000L..95_000L && durationMs > 120_000L) {
+        val introEndMs = settings.introEndSeconds.coerceIn(30, 180) * 1000L
+        if (!isLocked && settings.autoSkipIntro && currentPosMs in 5_000L..introEndMs && durationMs > introEndMs + 30_000L) {
             Button(
-                onClick = { exoPlayer.seekTo(95_000L) },
+                onClick = { exoPlayer.seekTo(introEndMs) },
                 colors = ButtonDefaults.buttonColors(containerColor = Color.Black.copy(alpha = 0.75f)),
                 shape = CircleShape,
                 modifier = Modifier
@@ -527,7 +548,8 @@ fun PlayerScreen(
 
         // Next Episode Floating Pill near end of episode
         val remainingMs = (durationMs - currentPosMs).coerceAtLeast(0L)
-        if (!isLocked && nextEpisode != null && durationMs > 60_000L && remainingMs in 1_000L..45_000L) {
+        val nextPromptMs = settings.nextEpisodePromptSeconds.coerceIn(10, 90) * 1000L
+        if (!isLocked && nextEpisode != null && durationMs > 60_000L && remainingMs in 1_000L..nextPromptMs) {
             Button(
                 onClick = { onSelectEpisode(nextEpisode) },
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
@@ -628,7 +650,7 @@ fun PlayerScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         // Clock & End Time Pill (Nuvio PlayerClockEndTimeOverlay)
-                        if (durationMs > 0L) {
+                        if (settings.showPlayerClockEndTime && durationMs > 0L) {
                             Surface(
                                 color = Color.Black.copy(alpha = 0.58f),
                                 shape = RoundedCornerShape(12.dp),

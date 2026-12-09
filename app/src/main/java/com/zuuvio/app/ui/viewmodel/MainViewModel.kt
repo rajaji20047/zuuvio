@@ -215,7 +215,8 @@ class MainViewModel(
                 season = season,
                 episode = episode,
                 addons = currentAddons,
-                preferredQuality = currentSettings.preferredQuality
+                preferredQuality = currentSettings.preferredQuality,
+                autoSortByQuality = currentSettings.autoSortStreamsByQuality
             )
             _detailState.update {
                 it.copy(
@@ -283,7 +284,8 @@ class MainViewModel(
                 season = episode.season,
                 episode = episode.number,
                 addons = currentAddons,
-                preferredQuality = currentSettings.preferredQuality
+                preferredQuality = currentSettings.preferredQuality,
+                autoSortByQuality = currentSettings.autoSortStreamsByQuality
             )
             val chosen = streams.firstOrNull { !it.isExternal }
             if (chosen != null) {
@@ -458,6 +460,14 @@ class MainViewModel(
         viewModelScope.launch {
             prefsRepo.updateSettings(updated)
             _settingsMessage.value = "Settings saved"
+            refreshHome()
+        }
+    }
+
+    fun resetAllSettings() {
+        viewModelScope.launch {
+            prefsRepo.updateSettings(AppSettings())
+            _settingsMessage.value = "All settings reset to defaults"
             refreshHome()
         }
     }
