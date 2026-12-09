@@ -82,6 +82,7 @@ fun rememberNuvioSafeBottomPadding(extraBottom: Dp = 88.dp): Dp {
     return navBottom + extraBottom
 }
 
+@Composable
 fun Modifier.nuvioTopSafePadding(): Modifier =
     this.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
         .padding(top = 4.dp)
