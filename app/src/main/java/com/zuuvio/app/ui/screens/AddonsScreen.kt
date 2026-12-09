@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.zuuvio.app.model.InstalledAddon
 import com.zuuvio.app.ui.components.TagBadge
+import com.zuuvio.app.ui.components.nuvioTopSafePadding
 import com.zuuvio.app.ui.components.rememberNuvioSafeBottomPadding
 import com.zuuvio.app.ui.theme.NuvioBg
 import com.zuuvio.app.ui.theme.NuvioSecondary
@@ -65,7 +66,7 @@ fun AddonsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(NuvioBg)
-            .statusBarsPadding()
+            .nuvioTopSafePadding()
             .padding(start = 20.dp, top = 12.dp, end = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {

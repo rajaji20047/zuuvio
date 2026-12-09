@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zuuvio.app.model.AppSettings
@@ -53,6 +54,7 @@ import com.zuuvio.app.ui.components.ContinueWatchingRow
 import com.zuuvio.app.ui.components.HeroSpotlightCarousel
 import com.zuuvio.app.ui.components.MediaPosterRow
 import com.zuuvio.app.ui.components.ProfileAvatarChip
+import com.zuuvio.app.ui.components.nuvioTopSafePadding
 import com.zuuvio.app.ui.components.rememberNuvioSafeBottomPadding
 import com.zuuvio.app.ui.theme.NuvioBg
 import com.zuuvio.app.ui.theme.NuvioTextPrimary
@@ -120,7 +122,7 @@ fun HomeScreen(
                     item(key = "top_spacer") {
                         Spacer(
                             Modifier
-                                .statusBarsPadding()
+                                .nuvioTopSafePadding()
                                 .height(64.dp)
                         )
                     }
@@ -153,24 +155,31 @@ fun HomeScreen(
                 .fillMaxWidth()
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent)
+                        listOf(
+                            Color.Black.copy(alpha = 0.84f),
+                            Color.Black.copy(alpha = 0.45f),
+                            Color.Transparent
+                        )
                     )
                 )
-                .statusBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .nuvioTopSafePadding()
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
                     text = "ZUUVIO",
-                    fontSize = 21.sp,
-                    letterSpacing = 1.5.sp,
+                    fontSize = 19.sp,
+                    letterSpacing = 1.2.sp,
                     fontWeight = FontWeight.Black,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    softWrap = false
                 )
 
                 Box {
@@ -178,25 +187,30 @@ fun HomeScreen(
                         color = Color.White.copy(alpha = 0.1f),
                         shape = CircleShape,
                         modifier = Modifier
+                            .widthIn(max = 118.dp)
                             .clip(CircleShape)
                             .border(0.75.dp, Color.White.copy(alpha = 0.16f), CircleShape)
                             .clickable { sourceMenuExpanded = true }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Text(
                                 text = selectedSource,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = NuvioTextPrimary
+                                color = NuvioTextPrimary,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                             Icon(
                                 Icons.Default.KeyboardArrowDown,
                                 contentDescription = "Filter Source",
                                 tint = NuvioTextSecondary,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(14.dp)
                             )
                         }
                     }
@@ -222,11 +236,11 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                IconButton(onClick = onOpenAddons, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Default.Extension, contentDescription = "Addons", tint = NuvioTextPrimary, modifier = Modifier.size(20.dp))
+                IconButton(onClick = onOpenAddons, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Default.Extension, contentDescription = "Addons", tint = NuvioTextPrimary, modifier = Modifier.size(19.dp))
                 }
-                IconButton(onClick = onRefresh, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = NuvioTextPrimary, modifier = Modifier.size(20.dp))
+                IconButton(onClick = onRefresh, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = NuvioTextPrimary, modifier = Modifier.size(19.dp))
                 }
                 ProfileAvatarChip(profile = activeProfile, onClick = onSwitchProfileClick)
             }

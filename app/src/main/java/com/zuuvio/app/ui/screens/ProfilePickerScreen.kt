@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zuuvio.app.model.UserProfile
+import com.zuuvio.app.ui.components.nuvioTopSafePadding
 import com.zuuvio.app.ui.theme.NuvioBg
 import com.zuuvio.app.ui.theme.NuvioBorder
 import com.zuuvio.app.ui.theme.NuvioSurface
@@ -67,7 +68,7 @@ fun ProfilePickerScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(NuvioBg)
-            .statusBarsPadding()
+            .nuvioTopSafePadding()
             .navigationBarsPadding()
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

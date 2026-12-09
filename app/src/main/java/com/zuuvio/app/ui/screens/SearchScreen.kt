@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.zuuvio.app.model.MediaItem
 import com.zuuvio.app.model.MediaType
 import com.zuuvio.app.ui.components.MediaPosterCard
+import com.zuuvio.app.ui.components.nuvioTopSafePadding
 import com.zuuvio.app.ui.components.rememberNuvioSafeBottomPadding
 import com.zuuvio.app.ui.theme.NuvioBg
 import com.zuuvio.app.ui.theme.NuvioPrimary
@@ -62,7 +63,7 @@ fun SearchScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(NuvioBg)
-            .statusBarsPadding()
+            .nuvioTopSafePadding()
             .padding(start = 20.dp, top = 12.dp, end = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {

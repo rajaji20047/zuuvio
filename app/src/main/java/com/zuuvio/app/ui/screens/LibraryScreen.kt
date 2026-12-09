@@ -46,6 +46,7 @@ import com.zuuvio.app.model.ProfileLibraryState
 import com.zuuvio.app.model.UserProfile
 import com.zuuvio.app.model.WatchProgress
 import com.zuuvio.app.ui.components.MediaPosterCard
+import com.zuuvio.app.ui.components.nuvioTopSafePadding
 import com.zuuvio.app.ui.components.rememberNuvioSafeBottomPadding
 import com.zuuvio.app.ui.theme.NuvioBg
 import com.zuuvio.app.ui.theme.NuvioPrimary
@@ -67,7 +68,7 @@ fun LibraryScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(NuvioBg)
-            .statusBarsPadding()
+            .nuvioTopSafePadding()
             .padding(top = 12.dp)
     ) {
         Text(
