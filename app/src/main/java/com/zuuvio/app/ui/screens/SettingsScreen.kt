@@ -96,6 +96,7 @@ import com.zuuvio.app.model.CardStyle
 import com.zuuvio.app.model.HeroStyle
 import com.zuuvio.app.model.SubtitleColorPreset
 import com.zuuvio.app.model.UserProfile
+import com.zuuvio.app.ui.components.rememberNuvioSafeBottomPadding
 import com.zuuvio.app.ui.theme.NuvioBg
 import com.zuuvio.app.ui.theme.NuvioSecondary
 import com.zuuvio.app.ui.theme.NuvioSurface
@@ -191,7 +192,12 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(NuvioBg)
             .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(
+            start = 20.dp,
+            top = 12.dp,
+            end = 20.dp,
+            bottom = rememberNuvioSafeBottomPadding(96.dp)
+        ),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Header (Root or Sub-Page with compact Back button like Nuvio SettingsHeader)
@@ -1164,7 +1170,7 @@ fun SettingsScreen(
                         onDismissExportedBackup()
                     }
                 ) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Copy Full JSON")
                 }

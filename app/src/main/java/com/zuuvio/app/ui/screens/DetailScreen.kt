@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -71,6 +72,7 @@ import com.zuuvio.app.model.MediaItem
 import com.zuuvio.app.model.MediaType
 import com.zuuvio.app.model.StreamSource
 import com.zuuvio.app.ui.components.TagBadge
+import com.zuuvio.app.ui.components.rememberNuvioSafeBottomPadding
 import com.zuuvio.app.ui.theme.NuvioBg
 import com.zuuvio.app.ui.theme.NuvioSecondary
 import com.zuuvio.app.ui.theme.NuvioSurface
@@ -115,7 +117,7 @@ fun DetailScreen(
             val episodes = detail.episodesBySeason[state.selectedSeason].orEmpty()
 
             LazyColumn(
-                contentPadding = PaddingValues(bottom = 36.dp),
+                contentPadding = PaddingValues(bottom = rememberNuvioSafeBottomPadding(28.dp)),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
                 item(key = "header") {
@@ -177,7 +179,7 @@ fun DetailScreen(
 
                 item(key = "actions") {
                     Column(
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        modifier = Modifier.padding(horizontal = 20.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Row(
@@ -571,7 +573,7 @@ fun DetailScreen(
                         }
                     }
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.navigationBarsPadding().height(16.dp))
             }
         }
     }

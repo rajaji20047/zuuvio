@@ -9,12 +9,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -48,6 +52,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -68,6 +73,12 @@ import kotlinx.coroutines.delay
 import java.util.Locale
 
 @Composable
+fun rememberNuvioSafeBottomPadding(extraBottom: Dp = 88.dp): Dp {
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    return navBottom + extraBottom
+}
+
+@Composable
 fun HeroSpotlightCarousel(
     items: List<MediaItem>,
     watchlistIds: Set<String>,
@@ -82,6 +93,7 @@ fun HeroSpotlightCarousel(
     val heroItems = items.take(6)
     val pagerState = rememberPagerState(pageCount = { heroItems.size })
     val isCardStyle = heroStyle == HeroStyle.CARD
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
     LaunchedEffect(heroItems.size) {
         if (heroItems.size > 1) {
@@ -101,7 +113,7 @@ fun HeroSpotlightCarousel(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
-                    if (isCardStyle) Modifier.padding(top = 86.dp, start = 16.dp, end = 16.dp)
+                    if (isCardStyle) Modifier.padding(top = statusTop + 62.dp, start = 20.dp, end = 20.dp)
                     else Modifier
                 )
                 .height(if (isCardStyle) 430.dp else 490.dp)
@@ -277,7 +289,7 @@ fun MediaPosterRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 20.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -305,7 +317,7 @@ fun MediaPosterRow(
         }
 
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(row.items, key = { "${row.id}_${it.id}" }) { item ->
@@ -415,10 +427,10 @@ fun ContinueWatchingRow(
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = NuvioTextPrimary,
-            modifier = Modifier.padding(horizontal = 16.dp)
+            modifier = Modifier.padding(horizontal = 20.dp)
         )
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(items, key = { "${it.mediaId}_${it.season}_${it.episode}" }) { progress ->

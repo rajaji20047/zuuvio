@@ -46,6 +46,7 @@ import com.zuuvio.app.model.ProfileLibraryState
 import com.zuuvio.app.model.UserProfile
 import com.zuuvio.app.model.WatchProgress
 import com.zuuvio.app.ui.components.MediaPosterCard
+import com.zuuvio.app.ui.components.rememberNuvioSafeBottomPadding
 import com.zuuvio.app.ui.theme.NuvioBg
 import com.zuuvio.app.ui.theme.NuvioPrimary
 import com.zuuvio.app.ui.theme.NuvioSurface
@@ -73,7 +74,7 @@ fun LibraryScreen(
             text = "${activeProfile.avatarEmoji} ${activeProfile.name}'s Library",
             style = MaterialTheme.typography.headlineMedium,
             color = NuvioTextPrimary,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
         )
 
         TabRow(
@@ -93,7 +94,12 @@ fun LibraryScreen(
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 112.dp),
-                    contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 104.dp),
+                    contentPadding = PaddingValues(
+                        start = 20.dp,
+                        top = 16.dp,
+                        end = 20.dp,
+                        bottom = rememberNuvioSafeBottomPadding(96.dp)
+                    ),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
@@ -109,7 +115,12 @@ fun LibraryScreen(
                 }
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 104.dp),
+                    contentPadding = PaddingValues(
+                        start = 20.dp,
+                        top = 16.dp,
+                        end = 20.dp,
+                        bottom = rememberNuvioSafeBottomPadding(96.dp)
+                    ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(library.continueWatching, key = { "${it.mediaId}_${it.season}_${it.episode}" }) { progress ->

@@ -57,7 +57,7 @@ fun FloatingNavigationBar(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(start = 20.dp, end = 20.dp, bottom = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(

@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.zuuvio.app.model.MediaItem
 import com.zuuvio.app.model.MediaType
 import com.zuuvio.app.ui.components.MediaPosterCard
+import com.zuuvio.app.ui.components.rememberNuvioSafeBottomPadding
 import com.zuuvio.app.ui.theme.NuvioBg
 import com.zuuvio.app.ui.theme.NuvioPrimary
 import com.zuuvio.app.ui.theme.NuvioTextPrimary
@@ -62,7 +63,7 @@ fun SearchScreen(
             .fillMaxSize()
             .background(NuvioBg)
             .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(start = 20.dp, top = 12.dp, end = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
@@ -141,7 +142,7 @@ fun SearchScreen(
                 else -> {
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(minSize = 112.dp),
-                        contentPadding = PaddingValues(bottom = 104.dp),
+                        contentPadding = PaddingValues(bottom = rememberNuvioSafeBottomPadding(96.dp)),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {

@@ -53,6 +53,7 @@ import com.zuuvio.app.ui.components.ContinueWatchingRow
 import com.zuuvio.app.ui.components.HeroSpotlightCarousel
 import com.zuuvio.app.ui.components.MediaPosterRow
 import com.zuuvio.app.ui.components.ProfileAvatarChip
+import com.zuuvio.app.ui.components.rememberNuvioSafeBottomPadding
 import com.zuuvio.app.ui.theme.NuvioBg
 import com.zuuvio.app.ui.theme.NuvioTextPrimary
 import com.zuuvio.app.ui.theme.NuvioTextSecondary
@@ -100,8 +101,8 @@ fun HomeScreen(
             )
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(bottom = 104.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp)
+                contentPadding = PaddingValues(bottom = rememberNuvioSafeBottomPadding(96.dp)),
+                verticalArrangement = Arrangement.spacedBy(22.dp)
             ) {
                 if (settings.showHeroBanner && heroItems.isNotEmpty()) {
                     item(key = "hero") {
@@ -116,7 +117,13 @@ fun HomeScreen(
                         )
                     }
                 } else {
-                    item(key = "top_spacer") { Spacer(Modifier.height(84.dp)) }
+                    item(key = "top_spacer") {
+                        Spacer(
+                            Modifier
+                                .statusBarsPadding()
+                                .height(64.dp)
+                        )
+                    }
                 }
 
                 if (library.continueWatching.isNotEmpty()) {
@@ -150,7 +157,7 @@ fun HomeScreen(
                     )
                 )
                 .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 20.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
