@@ -3,6 +3,7 @@ package com.zuuvio.app.ui.screens
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -83,11 +84,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zuuvio.app.R
 import com.zuuvio.app.model.AccentPreset
 import com.zuuvio.app.model.AppSettings
 import com.zuuvio.app.model.AspectMode
@@ -1055,8 +1058,22 @@ fun SettingsScreen(
                                 modifier = Modifier.padding(18.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text("Zuuvio", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                Text("Version 1.0.0 • com.zuuvio.app", style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Image(
+                                        painter = painterResource(R.drawable.ic_zuuvio_logo),
+                                        contentDescription = "Zuuvio Logo",
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                    )
+                                    Column {
+                                        Text("Zuuvio", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                        Text("Version 1.0.0 • com.zuuvio.app", style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
+                                    }
+                                }
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     text = "Zuuvio is a Nuvio-inspired open media aggregator built with Kotlin, Jetpack Compose, and AndroidX Media3. It does not host or distribute media content; users connect their own metadata keys and Stremio-compatible HTTP addons.",
