@@ -52,6 +52,8 @@ data class PlaybackSession(
     val streamUrl: String,
     val headers: Map<String, String> = emptyMap(),
     val subtitles: List<SubtitleTrack> = emptyList(),
+    val availableStreams: List<StreamSource> = emptyList(),
+    val episodesBySeason: Map<Int, List<com.zuuvio.app.model.Episode>> = emptyMap(),
     val season: Int? = null,
     val episode: Int? = null,
     val episodeTitle: String? = null,
@@ -245,11 +247,59 @@ class MainViewModel(
             streamUrl = stream.url,
             headers = stream.headers,
             subtitles = combinedSubtitles,
+            availableStreams = state.streams,
+            episodesBySeason = state.detail?.episodesBySeason.orEmpty(),
             season = state.streamTargetSeason,
             episode = state.streamTargetEpisode,
             episodeTitle = state.streamTargetEpisodeTitle,
             startPositionMs = startPositionMs
         )
+    }
+
+    fun switchStreamInPlayer(stream: StreamSource) {
+        val current = _activePlayback.value ?: return
+        val subtitleLabel = if (current.season != null && current.episode != null) {
+            "S${current.season}:E${current.episode} ${current.episodeTitle.orEmpty()}".trim()
+        } else {
+            stream.addonName
+        }
+        _activePlayback.value = current.copy(
+            subtitleLabel = subtitleLabel,
+            streamUrl = stream.url,
+            headers = stream.headers,
+            subtitles = (stream.subtitles + current.subtitles).distinctBy { it.url }
+        )
+    }
+
+    fun playEpisodeFromPlayer(episode: com.zuuvio.app.model.Episode) {
+        val current = _activePlayback.value ?: return
+        viewModelScope.launch {
+            val currentAddons = prefsRepo.addonsFlow.first()
+            val currentSettings = prefsRepo.settingsFlow.first()
+            val lookupId = _detailState.value.detail?.item?.imdbId ?: current.mediaId
+            val (streams, subs) = mediaRepo.fetchStreams(
+                mediaId = lookupId,
+                type = current.type,
+                season = episode.season,
+                episode = episode.number,
+                addons = currentAddons,
+                preferredQuality = currentSettings.preferredQuality
+            )
+            val chosen = streams.firstOrNull { !it.isExternal }
+            if (chosen != null) {
+                _activePlayback.value = current.copy(
+                    subtitleLabel = "S${episode.season}:E${episode.number} ${episode.title}",
+                    streamUrl = chosen.url,
+                    headers = chosen.headers,
+                    subtitles = (chosen.subtitles + subs).distinctBy { it.url },
+                    availableStreams = streams,
+                    season = episode.season,
+                    episode = episode.number,
+                    episodeTitle = episode.title,
+                    startPositionMs = 0L
+                )
+            }
+        }
     }
 
     fun resumeWatchProgress(progress: WatchProgress) {

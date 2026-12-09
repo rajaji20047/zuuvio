@@ -2,8 +2,11 @@ package com.zuuvio.app.ui.screens
 
 import android.app.Activity
 import android.app.PictureInPictureParams
+import android.content.Context
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Color as AndroidColor
+import android.media.AudioManager
 import android.net.Uri
 import android.util.Rational
 import android.util.TypedValue
@@ -14,97 +17,185 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.FastForward
-import androidx.compose.material.icons.filled.Forward10
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PictureInPictureAlt
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay10
-import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.Audiotrack
+import androidx.compose.material.icons.rounded.BrightnessHigh
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Forward30
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.Replay30
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import com.zuuvio.app.model.AppSettings
+import com.zuuvio.app.model.Episode
+import com.zuuvio.app.model.StreamSource
+import com.zuuvio.app.ui.theme.NuvioSecondary
+import com.zuuvio.app.ui.theme.NuvioSurface
+import com.zuuvio.app.ui.theme.NuvioSurfaceElevated
 import com.zuuvio.app.ui.theme.NuvioTextPrimary
 import com.zuuvio.app.ui.theme.NuvioTextSecondary
 import com.zuuvio.app.ui.viewmodel.PlaybackSession
 import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
+private enum class PlayerSheet {
+    NONE, AUDIO, SUBTITLES, SPEED, SOURCES, EPISODES, INFO
+}
+
+private data class TrackOption(
+    val group: Tracks.Group,
+    val trackIndex: Int,
+    val label: String,
+    val selected: Boolean
+)
+
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
 @OptIn(UnstableApi::class)
 @Composable
 fun PlayerScreen(
     session: PlaybackSession,
     settings: AppSettings,
     onSaveProgress: (positionMs: Long, durationMs: Long) -> Unit,
+    onSwitchStream: (StreamSource) -> Unit,
+    onSelectEpisode: (Episode) -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
     val activity = context as? Activity
+    val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
 
     var isPlaying by remember { mutableStateOf(true) }
     var isBuffering by remember { mutableStateOf(true) }
     var currentPosMs by remember { mutableLongStateOf(session.startPositionMs) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var showControls by remember { mutableStateOf(true) }
-    var showCodecInfo by remember { mutableStateOf(false) }
+    var isLocked by remember { mutableStateOf(false) }
+    var activeSheet by remember { mutableStateOf(PlayerSheet.NONE) }
     var playbackSpeed by remember { mutableFloatStateOf(settings.defaultPlaybackSpeed) }
-    var codecSummary by remember { mutableStateOf("Initializing stream...") }
+    var resizeModeIndex by remember { mutableIntStateOf(0) }
+    var subtitleSizeSp by remember(settings.subtitleFontSizeSp) { mutableFloatStateOf(settings.subtitleFontSizeSp) }
+    var interactionTick by remember { mutableIntStateOf(0) }
 
+    // Gesture HUD state
+    var seekFeedbackText by remember { mutableStateOf<String?>(null) }
+    var brightnessHud by remember { mutableFloatStateOf(-1f) }
+    var volumeHud by remember { mutableFloatStateOf(-1f) }
+    var codecSummary by remember { mutableStateOf("Loading stream info...") }
+    var currentTracks by remember { mutableStateOf(Tracks.EMPTY) }
+
+    val resizeModes = listOf(
+        AspectRatioFrameLayout.RESIZE_MODE_FIT to "Fit",
+        AspectRatioFrameLayout.RESIZE_MODE_FILL to "Fill",
+        AspectRatioFrameLayout.RESIZE_MODE_ZOOM to "Zoom"
+    )
     val seekStepMs = settings.seekIntervalSeconds.coerceIn(5, 60) * 1000L
+
+    // Next episode resolution
+    val nextEpisode = remember(session.episodesBySeason, session.season, session.episode) {
+        val s = session.season ?: return@remember null
+        val e = session.episode ?: return@remember null
+        val currentSeasonEps = session.episodesBySeason[s].orEmpty()
+        currentSeasonEps.firstOrNull { it.number == e + 1 }
+            ?: session.episodesBySeason[s + 1]?.firstOrNull()
+    }
 
     val exoPlayer = remember(session.streamUrl, settings.hardwareAcceleration) {
         val httpFactory = DefaultHttpDataSource.Factory()
@@ -170,13 +261,21 @@ fun PlayerScreen(
             }
     }
 
+    // Fullscreen system bars & landscape lock
     DisposableEffect(exoPlayer) {
         val originalOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        val insetsController = activity?.window?.let { WindowCompat.getInsetsController(it, view) }
+        insetsController?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        insetsController?.hide(WindowInsetsCompat.Type.systemBars())
 
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                currentTracks = tracks
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -187,15 +286,21 @@ fun PlayerScreen(
                 val vFmt = exoPlayer.videoFormat
                 val aFmt = exoPlayer.audioFormat
                 codecSummary = buildString {
+                    appendLine("Title: ${session.title}")
                     if (vFmt != null) {
-                        append("Video: ${vFmt.width}x${vFmt.height} (${vFmt.sampleMimeType ?: "?"})")
+                        appendLine("Video: ${vFmt.width}x${vFmt.height} @ ${if (vFmt.frameRate > 0) "${vFmt.frameRate.toInt()}fps" else "auto"} (${vFmt.sampleMimeType ?: "?"})")
                     } else {
-                        append("Video: loading...")
+                        appendLine("Video: initializing...")
                     }
                     if (aFmt != null) {
-                        append("\nAudio: ${aFmt.sampleMimeType ?: "?"} • ${aFmt.channelCount}ch")
+                        appendLine("Audio: ${aFmt.sampleMimeType ?: "?"} • ${aFmt.channelCount}ch • ${aFmt.sampleRate}Hz")
                     }
-                    append("\nHW Accel: ${if (settings.hardwareAcceleration) "ON" else "OFF"}")
+                    appendLine("Hardware Accel: ${if (settings.hardwareAcceleration) "Enabled" else "Software"}")
+                    append("Source: ${Uri.parse(session.streamUrl).host ?: "Local/Stream"}")
+                }
+
+                if (playbackState == Player.STATE_ENDED && settings.autoPlayNextEpisode && nextEpisode != null) {
+                    onSelectEpisode(nextEpisode)
                 }
             }
         }
@@ -205,10 +310,12 @@ fun PlayerScreen(
             onSaveProgress(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
             exoPlayer.removeListener(listener)
             exoPlayer.release()
+            insetsController?.show(WindowInsetsCompat.Type.systemBars())
             activity?.requestedOrientation = originalOrientation
         }
     }
 
+    // Progress polling
     LaunchedEffect(exoPlayer) {
         while (true) {
             currentPosMs = exoPlayer.currentPosition.coerceAtLeast(0L)
@@ -220,32 +327,124 @@ fun PlayerScreen(
         }
     }
 
+    // Auto-hide controls after 4.5s
+    LaunchedEffect(showControls, isPlaying, activeSheet, interactionTick) {
+        if (showControls && isPlaying && activeSheet == PlayerSheet.NONE) {
+            delay(4500L)
+            showControls = false
+        }
+    }
+
+    // Clear gesture HUDs automatically
+    LaunchedEffect(seekFeedbackText) {
+        if (seekFeedbackText != null) {
+            delay(900L)
+            seekFeedbackText = null
+        }
+    }
+    LaunchedEffect(brightnessHud) {
+        if (brightnessHud >= 0f) {
+            delay(1100L)
+            brightnessHud = -1f
+        }
+    }
+    LaunchedEffect(volumeHud) {
+        if (volumeHud >= 0f) {
+            delay(1100L)
+            volumeHud = -1f
+        }
+    }
+
+    // Clock + Ends At calculation (matches Nuvio's PlayerClockEndTimeOverlay)
+    var currentClock by remember { mutableStateOf("--:--") }
+    var endsAtClock by remember { mutableStateOf("--:--") }
+    LaunchedEffect(currentPosMs, durationMs, playbackSpeed) {
+        val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+        val now = System.currentTimeMillis()
+        currentClock = fmt.format(Date(now))
+        if (durationMs > 0L) {
+            val remainingMs = ((durationMs - currentPosMs).coerceAtLeast(0L) / playbackSpeed.coerceAtLeast(0.5f)).roundToLong()
+            endsAtClock = fmt.format(Date(now + remainingMs))
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) { showControls = !showControls }
+            .pointerInput(isLocked, settings.seekIntervalSeconds) {
+                detectTapGestures(
+                    onTap = {
+                        interactionTick++
+                        showControls = !showControls
+                    },
+                    onDoubleTap = { offset ->
+                        if (isLocked) return@detectTapGestures
+                        interactionTick++
+                        val isLeft = offset.x < size.width / 2f
+                        if (isLeft) {
+                            exoPlayer.seekTo((exoPlayer.currentPosition - seekStepMs).coerceAtLeast(0L))
+                            seekFeedbackText = "-${settings.seekIntervalSeconds}s"
+                        } else {
+                            exoPlayer.seekTo(exoPlayer.currentPosition + seekStepMs)
+                            seekFeedbackText = "+${settings.seekIntervalSeconds}s"
+                        }
+                    }
+                )
+            }
+            .pointerInput(isLocked) {
+                if (isLocked) return@pointerInput
+                var startX = 0f
+                var brightnessValue = activity?.window?.attributes?.screenBrightness?.takeIf { it >= 0f } ?: 0.5f
+                var maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                var volFraction = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVol
+
+                detectVerticalDragGestures(
+                    onDragStart = { offset ->
+                        startX = offset.x
+                        brightnessValue = activity?.window?.attributes?.screenBrightness?.takeIf { it >= 0f } ?: 0.5f
+                        maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                        volFraction = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVol
+                    },
+                    onVerticalDrag = { _, dragAmount ->
+                        val delta = -dragAmount / (size.height.coerceAtLeast(1) * 0.7f)
+                        if (startX < size.width / 2f) {
+                            brightnessValue = (brightnessValue + delta).coerceIn(0.02f, 1.0f)
+                            activity?.window?.let { win ->
+                                val lp = win.attributes
+                                lp.screenBrightness = brightnessValue
+                                win.attributes = lp
+                            }
+                            brightnessHud = brightnessValue
+                        } else {
+                            volFraction = (volFraction + delta).coerceIn(0f, 1f)
+                            val targetVol = (volFraction * maxVol).roundToInt()
+                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetVol, 0)
+                            volumeHud = volFraction
+                        }
+                    }
+                )
+            }
     ) {
         AndroidView(
             factory = { ctx ->
                 PlayerView(ctx).apply {
                     player = exoPlayer
                     useController = false
+                    resizeMode = resizeModes[resizeModeIndex].first
                     layoutParams = FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
                 }
             },
-            update = { view ->
+            update = { playerView ->
+                playerView.resizeMode = resizeModes[resizeModeIndex].first
                 val bgAlpha = (settings.subtitleBgOpacity.coerceIn(0f, 1f) * 255).roundToInt()
                 val bgColor = AndroidColor.argb(bgAlpha, 0, 0, 0)
-                view.subtitleView?.apply {
+                playerView.subtitleView?.apply {
                     setApplyEmbeddedStyles(false)
-                    setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, settings.subtitleFontSizeSp)
+                    setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, subtitleSizeSp)
                     setStyle(
                         CaptionStyleCompat(
                             settings.subtitleColorPreset.colorInt,
@@ -268,41 +467,109 @@ fun PlayerScreen(
             )
         }
 
-        if (settings.autoSkipIntro && currentPosMs in 5_000L..95_000L && durationMs > 120_000L) {
-            Button(
-                onClick = { exoPlayer.seekTo(95_000L) },
-                colors = ButtonDefaults.buttonColors(containerColor = Color.Black.copy(alpha = 0.78f)),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 24.dp, bottom = 92.dp)
-            ) {
-                Icon(Icons.Default.FastForward, contentDescription = null, tint = NuvioTextPrimary)
-                Spacer(Modifier.width(6.dp))
-                Text("Skip Intro", color = NuvioTextPrimary)
-            }
-        }
-
-        if (showCodecInfo) {
+        // Double-tap Seek HUD
+        seekFeedbackText?.let { feedback ->
             Surface(
-                color = Color.Black.copy(alpha = 0.78f),
-                shape = RoundedCornerShape(10.dp),
+                color = Color.Black.copy(alpha = 0.72f),
+                shape = CircleShape,
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(top = 64.dp, end = 16.dp)
+                    .align(Alignment.Center)
+                    .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
             ) {
                 Text(
-                    text = codecSummary,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = NuvioTextPrimary,
-                    modifier = Modifier.padding(12.dp)
+                    text = feedback,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
                 )
             }
         }
 
+        // Brightness / Volume Swipe HUD
+        if (brightnessHud >= 0f) {
+            GestureLevelHud(
+                icon = Icons.Rounded.BrightnessHigh,
+                label = "${(brightnessHud * 100).roundToInt()}%",
+                fraction = brightnessHud,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 28.dp)
+            )
+        }
+        if (volumeHud >= 0f) {
+            GestureLevelHud(
+                icon = Icons.Rounded.VolumeUp,
+                label = "${(volumeHud * 100).roundToInt()}%",
+                fraction = volumeHud,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 28.dp)
+            )
+        }
+
+        // Skip Intro Overlay
+        if (!isLocked && settings.autoSkipIntro && currentPosMs in 5_000L..95_000L && durationMs > 120_000L) {
+            Button(
+                onClick = { exoPlayer.seekTo(95_000L) },
+                colors = ButtonDefaults.buttonColors(containerColor = Color.Black.copy(alpha = 0.75f)),
+                shape = CircleShape,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 24.dp, bottom = if (showControls) 128.dp else 28.dp)
+                    .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+            ) {
+                Icon(Icons.Rounded.FastForward, contentDescription = null, tint = Color.White)
+                Spacer(Modifier.width(6.dp))
+                Text("Skip Intro", color = Color.White, fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        // Next Episode Floating Pill near end of episode
+        val remainingMs = (durationMs - currentPosMs).coerceAtLeast(0L)
+        if (!isLocked && nextEpisode != null && durationMs > 60_000L && remainingMs in 1_000L..45_000L) {
+            Button(
+                onClick = { onSelectEpisode(nextEpisode) },
+                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
+                shape = CircleShape,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 24.dp, bottom = if (showControls) 128.dp else 28.dp)
+            ) {
+                Icon(Icons.Rounded.SkipNext, contentDescription = null)
+                Spacer(Modifier.width(4.dp))
+                Text("Next: S${nextEpisode.season}E${nextEpisode.number}", fontWeight = FontWeight.Bold)
+            }
+        }
+
+        // Locked Mode Minimal Unlock Pill
+        if (isLocked && showControls) {
+            Surface(
+                color = Color.Black.copy(alpha = 0.7f),
+                shape = CircleShape,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 20.dp)
+                    .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
+                    .clickable {
+                        isLocked = false
+                        interactionTick++
+                    }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Rounded.Lock, contentDescription = "Unlock", tint = Color.White, modifier = Modifier.size(18.dp))
+                    Text("Screen Locked • Tap to Unlock", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+
+        // Full Nuvio Player Controls Overlay
         AnimatedVisibility(
-            visible = showControls,
+            visible = showControls && !isLocked,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize()
@@ -310,27 +577,38 @@ fun PlayerScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.45f))
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Black.copy(alpha = 0.72f),
+                            0.3f to Color.Black.copy(alpha = 0.25f),
+                            0.7f to Color.Black.copy(alpha = 0.25f),
+                            1.0f to Color.Black.copy(alpha = 0.85f)
+                        )
+                    )
             ) {
+                // Top Control Row
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = NuvioTextPrimary)
-                        }
+                        LiquidGlassIconButton(
+                            icon = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            onClick = onBack
+                        )
                         Column {
                             Text(
                                 text = session.title,
                                 style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
                                 color = NuvioTextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -339,7 +617,8 @@ fun PlayerScreen(
                                 text = session.subtitleLabel,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = NuvioTextSecondary,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -348,115 +627,521 @@ fun PlayerScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = { showCodecInfo = !showCodecInfo }) {
-                            Icon(Icons.Default.Info, contentDescription = "Stream Info", tint = NuvioTextPrimary)
+                        // Clock & End Time Pill (Nuvio PlayerClockEndTimeOverlay)
+                        if (durationMs > 0L) {
+                            Surface(
+                                color = Color.Black.copy(alpha = 0.58f),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.border(
+                                    0.75.dp,
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                                    RoundedCornerShape(12.dp)
+                                )
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    horizontalAlignment = Alignment.End
+                                ) {
+                                    Text(currentClock, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                    Text("Ends at $endsAtClock", color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp)
+                                }
+                            }
                         }
 
+                        LiquidGlassIconButton(
+                            icon = Icons.Rounded.LockOpen,
+                            contentDescription = "Lock Screen",
+                            onClick = {
+                                isLocked = true
+                                showControls = true
+                            }
+                        )
+
                         if (settings.enablePip && activity != null) {
-                            IconButton(
+                            LiquidGlassIconButton(
+                                icon = Icons.Rounded.PictureInPictureAlt,
+                                contentDescription = "PiP",
                                 onClick = {
                                     val params = PictureInPictureParams.Builder()
                                         .setAspectRatio(Rational(16, 9))
                                         .build()
                                     activity.enterPictureInPictureMode(params)
                                 }
-                            ) {
-                                Icon(Icons.Default.PictureInPictureAlt, contentDescription = "PiP", tint = NuvioTextPrimary)
-                            }
+                            )
                         }
 
-                        Surface(
-                            color = Color.Black.copy(alpha = 0.55f),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.clickable {
-                                val next = when (playbackSpeed) {
-                                    1.0f -> 1.25f
-                                    1.25f -> 1.5f
-                                    1.5f -> 2.0f
-                                    2.0f -> 0.75f
-                                    else -> 1.0f
+                        LiquidGlassIconButton(
+                            icon = Icons.Rounded.Info,
+                            contentDescription = "Stream Info",
+                            onClick = { activeSheet = PlayerSheet.INFO }
+                        )
+
+                        LiquidGlassIconButton(
+                            icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = "External Player",
+                            onClick = {
+                                exoPlayer.pause()
+                                val intent = Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(Uri.parse(session.streamUrl), "video/*")
                                 }
-                                playbackSpeed = next
-                                exoPlayer.setPlaybackSpeed(next)
+                                context.startActivity(Intent.createChooser(intent, "Open in External Player"))
                             }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(Icons.Default.Speed, contentDescription = "Speed", tint = NuvioTextPrimary, modifier = Modifier.size(16.dp))
-                                Text("${playbackSpeed}x", color = NuvioTextPrimary, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
+                        )
                     }
                 }
+
+                // Center Transport Buttons (Liquid Glass)
+                val replayIcon = if (settings.seekIntervalSeconds >= 30) Icons.Rounded.Replay30 else Icons.Rounded.Replay10
+                val forwardIcon = if (settings.seekIntervalSeconds >= 30) Icons.Rounded.Forward30 else Icons.Rounded.Forward10
 
                 Row(
                     modifier = Modifier.align(Alignment.Center),
-                    horizontalArrangement = Arrangement.spacedBy(32.dp),
+                    horizontalArrangement = Arrangement.spacedBy(42.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        IconButton(
-                            onClick = { exoPlayer.seekTo((exoPlayer.currentPosition - seekStepMs).coerceAtLeast(0L)) },
-                            modifier = Modifier.size(52.dp)
-                        ) {
-                            Icon(Icons.Default.Replay10, contentDescription = "-${settings.seekIntervalSeconds}s", tint = NuvioTextPrimary, modifier = Modifier.size(36.dp))
-                        }
-                        Text("-${settings.seekIntervalSeconds}s", style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
+                    Box(
+                        modifier = Modifier
+                            .size(54.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.2f), CircleShape)
+                            .clickable {
+                                interactionTick++
+                                exoPlayer.seekTo((exoPlayer.currentPosition - seekStepMs).coerceAtLeast(0L))
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(replayIcon, contentDescription = "Rewind", tint = Color.White, modifier = Modifier.size(30.dp))
                     }
 
-                    IconButton(
-                        onClick = { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() },
-                        modifier = Modifier.size(68.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(72.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.22f))
+                            .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                            .clickable {
+                                interactionTick++
+                                if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = "Play/Pause",
-                            tint = NuvioTextPrimary,
-                            modifier = Modifier.size(52.dp)
+                            tint = Color.White,
+                            modifier = Modifier.size(42.dp)
                         )
                     }
 
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        IconButton(
-                            onClick = { exoPlayer.seekTo(exoPlayer.currentPosition + seekStepMs) },
-                            modifier = Modifier.size(52.dp)
-                        ) {
-                            Icon(Icons.Default.Forward10, contentDescription = "+${settings.seekIntervalSeconds}s", tint = NuvioTextPrimary, modifier = Modifier.size(36.dp))
-                        }
-                        Text("+${settings.seekIntervalSeconds}s", style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
+                    Box(
+                        modifier = Modifier
+                            .size(54.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.2f), CircleShape)
+                            .clickable {
+                                interactionTick++
+                                exoPlayer.seekTo(exoPlayer.currentPosition + seekStepMs)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(forwardIcon, contentDescription = "Forward", tint = Color.White, modifier = Modifier.size(30.dp))
                     }
                 }
 
+                // Bottom Timeline + Nuvio Action Toolbar
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     val sliderMax = durationMs.coerceAtLeast(1L).toFloat()
                     Slider(
                         value = currentPosMs.toFloat().coerceIn(0f, sliderMax),
-                        onValueChange = { exoPlayer.seekTo(it.toLong()) },
+                        onValueChange = {
+                            interactionTick++
+                            exoPlayer.seekTo(it.toLong())
+                        },
                         valueRange = 0f..sliderMax,
                         colors = SliderDefaults.colors(
-                            thumbColor = MaterialTheme.colorScheme.primary,
-                            activeTrackColor = MaterialTheme.colorScheme.primary
-                        )
+                            thumbColor = Color.White,
+                            activeTrackColor = MaterialTheme.colorScheme.primary,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.26f)
+                        ),
+                        modifier = Modifier.height(28.dp)
                     )
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(formatTime(currentPosMs), style = MaterialTheme.typography.labelMedium, color = NuvioTextPrimary)
-                        Text(formatTime(durationMs), style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
+                        Text(formatTime(currentPosMs), style = MaterialTheme.typography.labelMedium, color = Color.White)
+                        Text(
+                            text = if (durationMs > 0L) "-${formatTime((durationMs - currentPosMs).coerceAtLeast(0L))} / ${formatTime(durationMs)}" else "00:00",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = NuvioTextSecondary
+                        )
+                    }
+
+                    // Bottom Quick Toolbar
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PlayerToolbarPill(
+                                icon = Icons.Rounded.Audiotrack,
+                                label = "Audio",
+                                onClick = { activeSheet = PlayerSheet.AUDIO }
+                            )
+                            PlayerToolbarPill(
+                                icon = Icons.Rounded.Subtitles,
+                                label = "Subtitles",
+                                onClick = { activeSheet = PlayerSheet.SUBTITLES }
+                            )
+                            PlayerToolbarPill(
+                                icon = Icons.Rounded.Speed,
+                                label = "${playbackSpeed}x",
+                                onClick = { activeSheet = PlayerSheet.SPEED }
+                            )
+                            PlayerToolbarPill(
+                                icon = Icons.Rounded.AspectRatio,
+                                label = resizeModes[resizeModeIndex].second,
+                                onClick = {
+                                    interactionTick++
+                                    resizeModeIndex = (resizeModeIndex + 1) % resizeModes.size
+                                }
+                            )
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (session.availableStreams.size > 1) {
+                                PlayerToolbarPill(
+                                    icon = Icons.Rounded.SwapHoriz,
+                                    label = "Sources",
+                                    onClick = { activeSheet = PlayerSheet.SOURCES }
+                                )
+                            }
+                            if (session.episodesBySeason.isNotEmpty()) {
+                                PlayerToolbarPill(
+                                    icon = Icons.Rounded.VideoLibrary,
+                                    label = "Episodes",
+                                    onClick = { activeSheet = PlayerSheet.EPISODES }
+                                )
+                            }
+                            if (nextEpisode != null) {
+                                PlayerToolbarPill(
+                                    icon = Icons.Rounded.SkipNext,
+                                    label = "Next",
+                                    onClick = { onSelectEpisode(nextEpisode) }
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
     }
+
+    // Bottom Sheets for Audio / Subtitles / Speed / Sources / Episodes / Info
+    if (activeSheet != PlayerSheet.NONE) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { activeSheet = PlayerSheet.NONE },
+            sheetState = sheetState,
+            containerColor = NuvioSurface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                when (activeSheet) {
+                    PlayerSheet.AUDIO -> {
+                        Text("Audio Tracks", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = NuvioTextPrimary)
+                        val audioTracks = remember(currentTracks) { extractTrackOptions(currentTracks, C.TRACK_TYPE_AUDIO) }
+                        if (audioTracks.isEmpty()) {
+                            Text("Default audio stream active", color = NuvioTextSecondary)
+                        } else {
+                            LazyColumn(modifier = Modifier.height(220.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(audioTracks) { opt ->
+                                    TrackRow(
+                                        label = opt.label,
+                                        selected = opt.selected,
+                                        onClick = {
+                                            exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
+                                                .setOverrideForType(TrackSelectionOverride(opt.group.mediaTrackGroup, opt.trackIndex))
+                                                .build()
+                                            activeSheet = PlayerSheet.NONE
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    PlayerSheet.SUBTITLES -> {
+                        Text("Subtitles & Styling", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = NuvioTextPrimary)
+                        val textTracks = remember(currentTracks) { extractTrackOptions(currentTracks, C.TRACK_TYPE_TEXT) }
+                        val subDisabled = exoPlayer.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
+
+                        TrackRow(
+                            label = "Off (Disable Subtitles)",
+                            selected = subDisabled,
+                            onClick = {
+                                exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
+                                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                                    .build()
+                                activeSheet = PlayerSheet.NONE
+                            }
+                        )
+
+                        LazyColumn(modifier = Modifier.height(170.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(textTracks) { opt ->
+                                TrackRow(
+                                    label = opt.label,
+                                    selected = !subDisabled && opt.selected,
+                                    onClick = {
+                                        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
+                                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                                            .setOverrideForType(TrackSelectionOverride(opt.group.mediaTrackGroup, opt.trackIndex))
+                                            .build()
+                                        activeSheet = PlayerSheet.NONE
+                                    }
+                                )
+                            }
+                        }
+
+                        Text("Subtitle Size: ${subtitleSizeSp.toInt()} sp", style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
+                        Slider(
+                            value = subtitleSizeSp,
+                            onValueChange = { subtitleSizeSp = it },
+                            valueRange = 12f..30f
+                        )
+                    }
+
+                    PlayerSheet.SPEED -> {
+                        Text("Playback Speed", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = NuvioTextPrimary)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { speed ->
+                                FilterChip(
+                                    selected = playbackSpeed == speed,
+                                    onClick = {
+                                        playbackSpeed = speed
+                                        exoPlayer.setPlaybackSpeed(speed)
+                                        activeSheet = PlayerSheet.NONE
+                                    },
+                                    shape = CircleShape,
+                                    label = { Text("${speed}x") }
+                                )
+                            }
+                        }
+                    }
+
+                    PlayerSheet.SOURCES -> {
+                        Text("Switch Stream Source", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = NuvioTextPrimary)
+                        LazyColumn(modifier = Modifier.height(280.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(session.availableStreams) { stream ->
+                                val isCurrent = stream.url == session.streamUrl
+                                Surface(
+                                    color = if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else NuvioSurfaceElevated,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            onSwitchStream(stream)
+                                            activeSheet = PlayerSheet.NONE
+                                        }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(12.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(stream.quality, color = NuvioSecondary, fontWeight = FontWeight.Bold)
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(stream.title.ifBlank { stream.addonName }, color = NuvioTextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(stream.addonName, style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
+                                        }
+                                        if (isCurrent) Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    PlayerSheet.EPISODES -> {
+                        Text("Episodes", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = NuvioTextPrimary)
+                        val eps = session.episodesBySeason[session.season ?: 1].orEmpty()
+                        LazyColumn(modifier = Modifier.height(280.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(eps, key = { it.id }) { ep ->
+                                val isCurrent = ep.season == session.season && ep.number == session.episode
+                                TrackRow(
+                                    label = "S${ep.season}E${ep.number} • ${ep.title}",
+                                    selected = isCurrent,
+                                    onClick = {
+                                        onSelectEpisode(ep)
+                                        activeSheet = PlayerSheet.NONE
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    PlayerSheet.INFO -> {
+                        Text("Playback & Codec Info", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = NuvioTextPrimary)
+                        Surface(
+                            color = NuvioSurfaceElevated,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = codecSummary,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = NuvioTextPrimary,
+                                modifier = Modifier.padding(14.dp)
+                            )
+                        }
+                    }
+
+                    PlayerSheet.NONE -> Unit
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiquidGlassIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.14f))
+            .border(0.75.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = contentDescription, tint = Color.White, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun PlayerToolbarPill(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        color = Color.White.copy(alpha = 0.13f),
+        shape = CircleShape,
+        modifier = Modifier
+            .clip(CircleShape)
+            .border(0.75.dp, Color.White.copy(alpha = 0.2f), CircleShape)
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(16.dp))
+            Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+@Composable
+private fun GestureLevelHud(
+    icon: ImageVector,
+    label: String,
+    fraction: Float,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = Color.Black.copy(alpha = 0.72f),
+        shape = RoundedCornerShape(16.dp),
+        modifier = modifier.border(0.75.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(16.dp))
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+            LinearProgressIndicator(
+                progress = { fraction.coerceIn(0f, 1f) },
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = Color.White.copy(alpha = 0.25f),
+                modifier = Modifier
+                    .width(72.dp)
+                    .height(5.dp)
+                    .clip(CircleShape)
+            )
+            Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun TrackRow(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else NuvioSurfaceElevated,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(label, color = NuvioTextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (selected) {
+                Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+}
+
+private fun extractTrackOptions(tracks: Tracks, trackType: Int): List<TrackOption> {
+    val result = mutableListOf<TrackOption>()
+    tracks.groups.filter { it.type == trackType }.forEach { group ->
+        for (i in 0 until group.length) {
+            if (!group.isTrackSupported(i)) continue
+            val fmt = group.getTrackFormat(i)
+            val lang = fmt.language?.uppercase() ?: "UND"
+            val title = fmt.label ?: fmt.codecs ?: "Track ${result.size + 1}"
+            result += TrackOption(
+                group = group,
+                trackIndex = i,
+                label = "$lang • $title",
+                selected = group.isTrackSelected(i)
+            )
+        }
+    }
+    return result
 }
 
 private fun formatTime(ms: Long): String {
