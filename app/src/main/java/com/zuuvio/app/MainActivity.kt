@@ -1,11 +1,14 @@
 package com.zuuvio.app
 
+import android.app.Activity
+import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,24 +21,31 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,17 +53,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import coil.compose.AsyncImage
+import com.zuuvio.app.data.reikai.CrashGuard
+import com.zuuvio.app.data.reikai.ZuuvioHaptics
+import com.zuuvio.app.data.reikai.ZuuvioLayout
+import java.lang.ref.WeakReference
 import com.zuuvio.app.model.MediaItem
 import com.zuuvio.app.model.MediaType
 import com.zuuvio.app.model.WatchProgress
@@ -91,8 +110,33 @@ private sealed class AppRoute(val route: String, val label: String, val icon: Im
 }
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        @Volatile
+        var current: WeakReference<Activity>? = null
+    }
+
+    override fun onResume() {
+        super.onResume()
+        current = WeakReference(this)
+        CrashGuard.activity = WeakReference(this)
+    }
+
+    override fun onPause() {
+        if (current?.get() === this) current = null
+        super.onPause()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        ZuuvioLayout.init(this, intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashGuard.install(applicationContext)
+        CrashGuard.activity = WeakReference(this)
+        ZuuvioLayout.init(this, intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
@@ -108,6 +152,10 @@ class MainActivity : ComponentActivity() {
                 )
             )
             val settings by vm.settings.collectAsState()
+            LaunchedEffect(settings.layoutMode, settings.enableHaptics) {
+                ZuuvioLayout.setMode(settings.layoutMode)
+                ZuuvioHaptics.enabled = settings.enableHaptics
+            }
             NuvioTheme(accentColor = Color(settings.resolvedAccentColorHex())) {
                 NuvioAppRoot(vm)
             }
@@ -144,6 +192,17 @@ private fun NuvioAppRoot(vm: MainViewModel) {
     val isPersonLoading by vm.isPersonLoading.collectAsState()
     val traktDeviceCode by vm.traktDeviceCode.collectAsState()
     val traktAuthStatus by vm.traktAuthStatus.collectAsState()
+    val isPlayerMinimized by vm.isPlayerMinimized.collectAsState()
+    val csRepos by vm.csRepos.collectAsState()
+    val csPluginsByRepo by vm.csPluginsByRepo.collectAsState()
+    val installedCsIds by vm.installedCsIds.collectAsState()
+    val nuvioRepos by vm.nuvioRepos.collectAsState()
+    val nuvioScrapersByRepo by vm.nuvioScrapersByRepo.collectAsState()
+    val installedNuvioIds by vm.installedNuvioIds.collectAsState()
+    val openSubResults by vm.openSubResults.collectAsState()
+    val isSearchingOpenSubs by vm.isSearchingOpenSubs.collectAsState()
+    val resolvedTrailer by vm.resolvedTrailer.collectAsState()
+    val isResolvingTrailer by vm.isResolvingTrailer.collectAsState()
 
     var actionSheetItem by remember { mutableStateOf<MediaItem?>(null) }
     var actionSheetProgress by remember { mutableStateOf<WatchProgress?>(null) }
@@ -215,6 +274,16 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                     onItemLongClick = { item ->
                         actionSheetProgress = null
                         actionSheetItem = item
+                    },
+                    onOpenLanguageFeed = { lang ->
+                        vm.openLanguageFeed(lang) {
+                            navController.navigate(AppRoute.Catalog.route)
+                        }
+                    },
+                    onOpenGenreFeed = { genre ->
+                        vm.openGenreFeed(genre) {
+                            navController.navigate(AppRoute.Catalog.route)
+                        }
                     }
                 )
             }
@@ -274,7 +343,8 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                     onSetCatalogPlacement = vm::setCatalogPlacement,
                     onRenameCatalog = vm::renameCatalog,
                     onMoveCatalog = vm::moveCatalog,
-                    onResetCatalogs = vm::resetCatalogConfigs
+                    onResetCatalogs = vm::resetCatalogConfigs,
+                    onResetSourceHealth = vm::resetSourceHealth
                 )
             }
 
@@ -285,7 +355,24 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                     onBack = { navController.popBackStack() },
                     onInstallAddon = vm::installAddon,
                     onToggleAddon = vm::toggleAddon,
-                    onRemoveAddon = vm::removeAddon
+                    onRemoveAddon = vm::removeAddon,
+                    csRepos = csRepos,
+                    csPluginsByRepo = csPluginsByRepo,
+                    installedCsIds = installedCsIds,
+                    nuvioRepos = nuvioRepos,
+                    nuvioScrapersByRepo = nuvioScrapersByRepo,
+                    installedNuvioIds = installedNuvioIds,
+                    onInstallCsRepo = vm::installCsRepo,
+                    onLoadCsRepoPlugins = vm::loadCsRepoPlugins,
+                    onRemoveCsRepo = vm::removeCsRepo,
+                    onInstallCsPlugin = vm::installCsPlugin,
+                    onUninstallCsPlugin = vm::uninstallCsPlugin,
+                    onInstallNuvioRepo = vm::installNuvioRepo,
+                    onLoadNuvioRepoScrapers = vm::loadNuvioRepoScrapers,
+                    onRemoveNuvioRepo = vm::removeNuvioRepo,
+                    onInstallNuvioScraper = vm::installNuvioScraper,
+                    onUninstallNuvioScraper = vm::uninstallNuvioScraper,
+                    onClearCloudflareCookies = vm::clearCloudflareCookies
                 )
             }
 
@@ -342,15 +429,40 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                         navController.navigate(AppRoute.Person.route)
                     },
                     onSelectSeason = vm::selectSeason,
-                    onFetchMovieStreams = vm::fetchStreamsForMovie,
-                    onFetchEpisodeStreams = vm::fetchStreamsForEpisode,
+                    onFetchMovieStreams = {
+                        vm.fetchStreamsForMovie(
+                            onAutoPlayReady = if (settings.autoResolveBestStream) {
+                                { navController.navigate(AppRoute.Player.route) }
+                            } else null
+                        )
+                    },
+                    onFetchEpisodeStreams = { s, e, title ->
+                        vm.fetchStreamsForEpisode(
+                            season = s,
+                            episodeNumber = e,
+                            episodeTitle = title,
+                            onAutoPlayReady = if (settings.autoResolveBestStream) {
+                                { navController.navigate(AppRoute.Player.route) }
+                            } else null
+                        )
+                    },
                     onPlayStream = { stream ->
                         vm.startPlayback(stream)
                         navController.navigate(AppRoute.Player.route)
                     },
                     onDownloadStream = { stream, item, s, e, epTitle ->
                         vm.enqueueDownload(context, stream, item, s, e, epTitle)
-                    }
+                    },
+                    onFetchMovieStreamsWithLang = { lang ->
+                        vm.fetchStreamsForMovie(lang = lang)
+                    },
+                    onFetchEpisodeStreamsWithLang = { s, e, title, lang ->
+                        vm.fetchStreamsForEpisode(season = s, episodeNumber = e, episodeTitle = title, lang = lang)
+                    },
+                    resolvedTrailer = resolvedTrailer,
+                    isResolvingTrailer = isResolvingTrailer,
+                    onResolveTrailer = vm::resolveTrailer,
+                    onClearTrailer = vm::clearResolvedTrailer
                 )
             }
 
@@ -366,7 +478,17 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                         onBack = {
                             vm.clearPlayback()
                             navController.popBackStack()
-                        }
+                        },
+                        onMinimize = {
+                            vm.minimizePlayer()
+                            navController.popBackStack()
+                        },
+                        onFailoverStream = vm::failoverNextStream,
+                        onStreamHealthy = vm::markStreamHealthy,
+                        openSubResults = openSubResults,
+                        isSearchingOpenSubs = isSearchingOpenSubs,
+                        onSearchOpenSubs = vm::searchOpenSubtitlesForPlayer,
+                        onApplyOpenSub = vm::applyOpenSubtitle
                     )
                 }
             }
@@ -380,8 +502,77 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                         navController.popBackStack()
                     },
                     onAddProfile = vm::addProfile,
-                    onDeleteProfile = vm::deleteProfile
+                    onDeleteProfile = vm::deleteProfile,
+                    onVerifyProfilePin = vm::verifyProfilePin,
+                    onUpdateProfilePin = vm::updateProfilePin
                 )
+            }
+        }
+
+        val minimizedSession = activePlayback
+        if (isPlayerMinimized && minimizedSession != null && showFloatingBar) {
+            Surface(
+                color = NuvioSurfaceElevated,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp)
+                    .navigationBarsPadding()
+                    .padding(bottom = 86.dp)
+                    .fillMaxWidth()
+                    .clickable {
+                        vm.expandPlayer()
+                        navController.navigate(AppRoute.Player.route)
+                    }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    AsyncImage(
+                        model = minimizedSession.backdropUrl ?: minimizedSession.posterUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(width = 56.dp, height = 34.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(NuvioSurface)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = minimizedSession.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = NuvioTextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Tap to resume • ${minimizedSession.subtitleLabel}",
+                            fontSize = 11.sp,
+                            color = NuvioTextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            vm.expandPlayer()
+                            navController.navigate(AppRoute.Player.route)
+                        },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = "Resume", tint = MaterialTheme.colorScheme.primary)
+                    }
+                    IconButton(
+                        onClick = { vm.clearPlayback() },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = NuvioTextSecondary)
+                    }
+                }
             }
         }
 

@@ -8,6 +8,9 @@ import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.zuuvio.app.data.MediaRepository
 import com.zuuvio.app.data.local.AppPreferencesRepository
+import com.zuuvio.app.data.reikai.ImdbRatings
+import com.zuuvio.app.data.reikai.OpenSubtitles
+import com.zuuvio.app.data.reikai.SourceHealth
 import com.zuuvio.app.data.remote.StremioAddonClient
 import com.zuuvio.app.data.remote.TmdbClient
 import com.zuuvio.app.data.remote.TrackingSyncClient
@@ -30,6 +33,9 @@ class ZuuvioApplication : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        SourceHealth.init(this)
+        ImdbRatings.init(this)
+        OpenSubtitles.init(this)
 
         val json = Json {
             ignoreUnknownKeys = true
@@ -57,7 +63,7 @@ class ZuuvioApplication : Application(), ImageLoaderFactory {
         val addonClient = StremioAddonClient(sharedOkHttpClient, json)
 
         preferencesRepository = AppPreferencesRepository(this, json)
-        mediaRepository = MediaRepository(tmdbClient, addonClient)
+        mediaRepository = MediaRepository(this, tmdbClient, addonClient)
         trackingSyncClient = TrackingSyncClient(sharedOkHttpClient, json)
     }
 

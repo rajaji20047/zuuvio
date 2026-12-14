@@ -1,6 +1,7 @@
 package com.zuuvio.app.ui.viewmodel
 
 import android.content.Context
+import android.webkit.CookieManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -9,19 +10,34 @@ import coil.imageLoader
 import com.zuuvio.app.data.MediaRepository
 import com.zuuvio.app.data.local.AppPreferencesRepository
 import com.zuuvio.app.data.local.DownloadHelper
+import com.zuuvio.app.data.reikai.CrashGuard
+import com.zuuvio.app.data.reikai.DiscoveryFeeds
+import com.zuuvio.app.data.reikai.OsSubtitle
+import com.zuuvio.app.data.reikai.PinGuard
+import com.zuuvio.app.data.reikai.ProfileLock
+import com.zuuvio.app.data.reikai.SourceHealth
+import com.zuuvio.app.data.reikai.StreamLang
+import com.zuuvio.app.data.reikai.YouTubeTrailer
+import com.zuuvio.app.data.reikai.ZuuvioHaptics
+import com.zuuvio.app.data.reikai.ZuuvioLayout
 import com.zuuvio.app.data.remote.TrackingSyncClient
 import com.zuuvio.app.data.remote.TraktDeviceCodeResponse
 import com.zuuvio.app.model.AppSettings
 import com.zuuvio.app.model.CatalogRow
 import com.zuuvio.app.model.CatalogRowConfig
+import com.zuuvio.app.model.CsPluginInfo
 import com.zuuvio.app.model.DownloadEntry
 import com.zuuvio.app.model.InstalledAddon
+import com.zuuvio.app.model.InstalledCsRepo
+import com.zuuvio.app.model.InstalledNuvioRepo
 import com.zuuvio.app.model.MediaDetail
 import com.zuuvio.app.model.MediaItem
 import com.zuuvio.app.model.MediaType
+import com.zuuvio.app.model.NuvioScraperInfo
 import com.zuuvio.app.model.PersonDetail
 import com.zuuvio.app.model.ProfileLibraryState
 import com.zuuvio.app.model.RowPlacement
+import com.zuuvio.app.model.SkipSegment
 import com.zuuvio.app.model.StreamSource
 import com.zuuvio.app.model.SubtitleTrack
 import com.zuuvio.app.model.UserProfile
@@ -46,7 +62,8 @@ data class DetailUiState(
     val streamTargetLabel: String = "",
     val streamTargetSeason: Int? = null,
     val streamTargetEpisode: Int? = null,
-    val streamTargetEpisodeTitle: String? = null
+    val streamTargetEpisodeTitle: String? = null,
+    val autoResolveStatus: String? = null
 )
 
 data class PlaybackSession(
@@ -57,6 +74,11 @@ data class PlaybackSession(
     val posterUrl: String?,
     val backdropUrl: String?,
     val streamUrl: String,
+    val addonName: String = "",
+    val isTorrent: Boolean = false,
+    val fileIdx: Int? = null,
+    val imdbId: String? = null,
+    val tmdbId: Int? = null,
     val headers: Map<String, String> = emptyMap(),
     val subtitles: List<SubtitleTrack> = emptyList(),
     val availableStreams: List<StreamSource> = emptyList(),
@@ -64,7 +86,8 @@ data class PlaybackSession(
     val season: Int? = null,
     val episode: Int? = null,
     val episodeTitle: String? = null,
-    val startPositionMs: Long = 0L
+    val startPositionMs: Long = 0L,
+    val skipSegments: List<SkipSegment> = emptyList()
 )
 
 class MainViewModel(
@@ -85,6 +108,12 @@ class MainViewModel(
 
     val addons: StateFlow<List<InstalledAddon>> = prefsRepo.addonsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppPreferencesRepository.defaultAddons())
+
+    val csRepos: StateFlow<List<InstalledCsRepo>> = prefsRepo.csReposFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val nuvioRepos: StateFlow<List<InstalledNuvioRepo>> = prefsRepo.nuvioReposFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val settings: StateFlow<AppSettings> = prefsRepo.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSettings())
@@ -185,7 +214,35 @@ class MainViewModel(
     private val _traktAuthStatus = MutableStateFlow<String?>(null)
     val traktAuthStatus: StateFlow<String?> = _traktAuthStatus.asStateFlow()
 
+    private val _isPlayerMinimized = MutableStateFlow(false)
+    val isPlayerMinimized: StateFlow<Boolean> = _isPlayerMinimized.asStateFlow()
+
+    private val _csPluginsByRepo = MutableStateFlow<Map<String, List<CsPluginInfo>>>(emptyMap())
+    val csPluginsByRepo: StateFlow<Map<String, List<CsPluginInfo>>> = _csPluginsByRepo.asStateFlow()
+
+    private val _nuvioScrapersByRepo = MutableStateFlow<Map<String, List<NuvioScraperInfo>>>(emptyMap())
+    val nuvioScrapersByRepo: StateFlow<Map<String, List<NuvioScraperInfo>>> = _nuvioScrapersByRepo.asStateFlow()
+
+    private val _installedCsIds = MutableStateFlow<Set<String>>(emptySet())
+    val installedCsIds: StateFlow<Set<String>> = _installedCsIds.asStateFlow()
+
+    private val _installedNuvioIds = MutableStateFlow<Set<String>>(emptySet())
+    val installedNuvioIds: StateFlow<Set<String>> = _installedNuvioIds.asStateFlow()
+
+    private val _openSubResults = MutableStateFlow<List<OsSubtitle>>(emptyList())
+    val openSubResults: StateFlow<List<OsSubtitle>> = _openSubResults.asStateFlow()
+
+    private val _isSearchingOpenSubs = MutableStateFlow(false)
+    val isSearchingOpenSubs: StateFlow<Boolean> = _isSearchingOpenSubs.asStateFlow()
+
+    private val _resolvedTrailer = MutableStateFlow<YouTubeTrailer.Source?>(null)
+    val resolvedTrailer: StateFlow<YouTubeTrailer.Source?> = _resolvedTrailer.asStateFlow()
+
+    private val _isResolvingTrailer = MutableStateFlow(false)
+    val isResolvingTrailer: StateFlow<Boolean> = _isResolvingTrailer.asStateFlow()
+
     init {
+        refreshInstalledPluginSets()
         refreshHome()
     }
 
@@ -233,39 +290,56 @@ class MainViewModel(
         _detailState.update { it.copy(selectedSeason = season) }
     }
 
-    fun fetchStreamsForMovie() {
+    fun fetchStreamsForMovie(lang: StreamLang? = null, onAutoPlayReady: (() -> Unit)? = null) {
         val detail = _detailState.value.detail ?: return
         fetchStreamsInternal(
+            item = detail.item,
             mediaId = detail.item.imdbId ?: detail.item.id,
             type = detail.item.type,
             label = detail.item.title,
             season = null,
             episode = null,
-            episodeTitle = null
+            episodeTitle = null,
+            langOverride = lang,
+            onAutoPlayReady = onAutoPlayReady
         )
     }
 
-    fun fetchStreamsForEpisode(season: Int, episodeNumber: Int, episodeTitle: String) {
+    fun fetchStreamsForEpisode(
+        season: Int,
+        episodeNumber: Int,
+        episodeTitle: String,
+        lang: StreamLang? = null,
+        onAutoPlayReady: (() -> Unit)? = null
+    ) {
         val detail = _detailState.value.detail ?: return
         fetchStreamsInternal(
+            item = detail.item,
             mediaId = detail.item.imdbId ?: detail.item.id,
             type = detail.item.type,
             label = "${detail.item.title} • S${season}E${episodeNumber}",
             season = season,
             episode = episodeNumber,
-            episodeTitle = episodeTitle
+            episodeTitle = episodeTitle,
+            langOverride = lang,
+            onAutoPlayReady = onAutoPlayReady
         )
     }
 
     private fun fetchStreamsInternal(
+        item: MediaItem,
         mediaId: String,
         type: MediaType,
         label: String,
         season: Int?,
         episode: Int?,
-        episodeTitle: String?
+        episodeTitle: String?,
+        langOverride: StreamLang? = null,
+        onAutoPlayReady: (() -> Unit)? = null
     ) {
-        viewModelScope.launch {
+        viewModelScope.launch(CrashGuard.handler) {
+            val currentSettings = prefsRepo.settingsFlow.first()
+            val selectedLang = langOverride ?: StreamLang.of(currentSettings.preferredStreamLangCode)
             _detailState.update {
                 it.copy(
                     isLoadingStreams = true,
@@ -274,26 +348,37 @@ class MainViewModel(
                     streamTargetLabel = label,
                     streamTargetSeason = season,
                     streamTargetEpisode = episode,
-                    streamTargetEpisodeTitle = episodeTitle
+                    streamTargetEpisodeTitle = episodeTitle,
+                    autoResolveStatus = if (currentSettings.autoResolveBestStream && onAutoPlayReady != null) "Searching sources..." else null
                 )
             }
             val currentAddons = prefsRepo.addonsFlow.first()
-            val currentSettings = prefsRepo.settingsFlow.first()
             val (streams, subs) = mediaRepo.fetchStreams(
+                item = item,
                 mediaId = mediaId,
                 type = type,
                 season = season,
                 episode = episode,
                 addons = currentAddons,
-                preferredQuality = currentSettings.preferredQuality,
-                autoSortByQuality = currentSettings.autoSortStreamsByQuality
+                settings = currentSettings,
+                streamLang = selectedLang
             )
             _detailState.update {
                 it.copy(
                     isLoadingStreams = false,
                     streams = streams,
-                    subtitles = subs
+                    subtitles = subs,
+                    autoResolveStatus = null
                 )
+            }
+            if (currentSettings.autoResolveBestStream && onAutoPlayReady != null && streams.isNotEmpty()) {
+                _detailState.update { it.copy(autoResolveStatus = "Probing best stream...") }
+                val best = mediaRepo.resolveBestStream(streams)
+                _detailState.update { it.copy(autoResolveStatus = null) }
+                if (best != null) {
+                    startPlayback(best)
+                    onAutoPlayReady()
+                }
             }
         }
     }
@@ -308,7 +393,8 @@ class MainViewModel(
             stream.addonName
         }
 
-        _activePlayback.value = PlaybackSession(
+        _isPlayerMinimized.value = false
+        val session = PlaybackSession(
             mediaId = item.id,
             type = item.type,
             title = item.title,
@@ -316,6 +402,11 @@ class MainViewModel(
             posterUrl = item.posterUrl,
             backdropUrl = item.backdropUrl,
             streamUrl = stream.url,
+            addonName = stream.addonName,
+            isTorrent = stream.isTorrent || stream.url.startsWith("magnet:", true),
+            fileIdx = stream.fileIdx,
+            imdbId = item.imdbId,
+            tmdbId = item.tmdbId,
             headers = stream.headers,
             subtitles = combinedSubtitles,
             availableStreams = state.streams,
@@ -325,9 +416,11 @@ class MainViewModel(
             episodeTitle = state.streamTargetEpisodeTitle,
             startPositionMs = startPositionMs
         )
+        _activePlayback.value = session
+        loadSkipSegmentsForSession(session)
     }
 
-    fun switchStreamInPlayer(stream: StreamSource) {
+    fun switchStreamInPlayer(stream: StreamSource, preservePositionMs: Long? = null) {
         val current = _activePlayback.value ?: return
         val subtitleLabel = if (current.season != null && current.episode != null) {
             "S${current.season}:E${current.episode} ${current.episodeTitle.orEmpty()}".trim()
@@ -337,41 +430,144 @@ class MainViewModel(
         _activePlayback.value = current.copy(
             subtitleLabel = subtitleLabel,
             streamUrl = stream.url,
+            addonName = stream.addonName,
+            isTorrent = stream.isTorrent || stream.url.startsWith("magnet:", true),
+            fileIdx = stream.fileIdx,
             headers = stream.headers,
-            subtitles = (stream.subtitles + current.subtitles).distinctBy { it.url }
+            subtitles = (stream.subtitles + current.subtitles).distinctBy { it.url },
+            startPositionMs = preservePositionMs ?: current.startPositionMs
         )
+    }
+
+    fun failoverNextStream(currentPositionMs: Long): StreamSource? {
+        val current = _activePlayback.value ?: return null
+        SourceHealth.markBadUrl(current.streamUrl)
+        if (current.addonName.isNotBlank()) SourceHealth.recordPlayback(current.addonName, ok = false)
+        val next = current.availableStreams.firstOrNull { candidate ->
+            !candidate.isExternal && candidate.url != current.streamUrl && !SourceHealth.isBad(candidate.url)
+        } ?: return null
+        switchStreamInPlayer(next, preservePositionMs = currentPositionMs)
+        return next
+    }
+
+    fun markStreamHealthy(addonName: String) {
+        if (addonName.isNotBlank()) SourceHealth.recordPlayback(addonName, ok = true)
+    }
+
+    fun minimizePlayer() {
+        if (_activePlayback.value != null) _isPlayerMinimized.value = true
+    }
+
+    fun expandPlayer() {
+        _isPlayerMinimized.value = false
     }
 
     fun playEpisodeFromPlayer(episode: com.zuuvio.app.model.Episode) {
         val current = _activePlayback.value ?: return
-        viewModelScope.launch {
+        viewModelScope.launch(CrashGuard.handler) {
             val currentAddons = prefsRepo.addonsFlow.first()
             val currentSettings = prefsRepo.settingsFlow.first()
-            val lookupId = _detailState.value.detail?.item?.imdbId ?: current.mediaId
+            val detailItem = _detailState.value.detail?.item ?: MediaItem(
+                id = current.mediaId,
+                title = current.title,
+                type = current.type,
+                posterUrl = current.posterUrl,
+                backdropUrl = current.backdropUrl,
+                imdbId = current.imdbId,
+                tmdbId = current.tmdbId
+            )
+            val lookupId = detailItem.imdbId ?: current.mediaId
             val (streams, subs) = mediaRepo.fetchStreams(
+                item = detailItem,
                 mediaId = lookupId,
                 type = current.type,
                 season = episode.season,
                 episode = episode.number,
                 addons = currentAddons,
-                preferredQuality = currentSettings.preferredQuality,
-                autoSortByQuality = currentSettings.autoSortStreamsByQuality
+                settings = currentSettings
             )
-            val chosen = streams.firstOrNull { !it.isExternal }
+            val chosen = mediaRepo.resolveBestStream(streams) ?: streams.firstOrNull { !it.isExternal }
             if (chosen != null) {
-                _activePlayback.value = current.copy(
+                val updated = current.copy(
                     subtitleLabel = "S${episode.season}:E${episode.number} ${episode.title}",
                     streamUrl = chosen.url,
+                    addonName = chosen.addonName,
+                    isTorrent = chosen.isTorrent || chosen.url.startsWith("magnet:", true),
+                    fileIdx = chosen.fileIdx,
                     headers = chosen.headers,
                     subtitles = (chosen.subtitles + subs).distinctBy { it.url },
                     availableStreams = streams,
                     season = episode.season,
                     episode = episode.number,
                     episodeTitle = episode.title,
-                    startPositionMs = 0L
+                    startPositionMs = 0L,
+                    skipSegments = emptyList()
                 )
+                _activePlayback.value = updated
+                loadSkipSegmentsForSession(updated)
             }
         }
+    }
+
+    private fun loadSkipSegmentsForSession(session: PlaybackSession) {
+        if (session.type != MediaType.SERIES || session.season == null || session.episode == null) return
+        viewModelScope.launch(CrashGuard.handler) {
+            val segments = mediaRepo.loadSkipSegments(
+                imdbId = session.imdbId ?: session.mediaId.takeIf { it.startsWith("tt") },
+                tmdbId = session.tmdbId,
+                season = session.season,
+                episode = session.episode,
+                durationMs = 0L
+            )
+            if (segments.isNotEmpty() && _activePlayback.value?.streamUrl == session.streamUrl) {
+                _activePlayback.update { it?.copy(skipSegments = segments) }
+            }
+        }
+    }
+
+    fun searchOpenSubtitlesForPlayer() {
+        val current = _activePlayback.value ?: return
+        viewModelScope.launch(CrashGuard.handler) {
+            _isSearchingOpenSubs.value = true
+            val item = MediaItem(
+                id = current.mediaId,
+                title = current.title,
+                type = current.type,
+                imdbId = current.imdbId,
+                tmdbId = current.tmdbId
+            )
+            val s = prefsRepo.settingsFlow.first()
+            _openSubResults.value = mediaRepo.searchOpenSubtitles(item, current.season, current.episode, s)
+            _isSearchingOpenSubs.value = false
+        }
+    }
+
+    fun applyOpenSubtitle(sub: OsSubtitle, onReady: (SubtitleTrack) -> Unit = {}) {
+        viewModelScope.launch(CrashGuard.handler) {
+            mediaRepo.downloadOpenSubtitle(sub)
+                .onSuccess { track ->
+                    _activePlayback.update { session ->
+                        session?.copy(subtitles = (listOf(track) + session.subtitles).distinctBy { it.url })
+                    }
+                    onReady(track)
+                }
+                .onFailure { err ->
+                    _settingsMessage.value = "Subtitle error: ${err.message}"
+                }
+        }
+    }
+
+    fun resolveTrailer(urlOrId: String) {
+        viewModelScope.launch(CrashGuard.handler) {
+            _isResolvingTrailer.value = true
+            _resolvedTrailer.value = mediaRepo.resolveYoutubeTrailer(urlOrId)
+            _isResolvingTrailer.value = false
+        }
+    }
+
+    fun clearResolvedTrailer() {
+        _resolvedTrailer.value = null
+        _isResolvingTrailer.value = false
     }
 
     fun resumeWatchProgress(progress: WatchProgress) {
@@ -381,7 +577,8 @@ class MainViewModel(
         } else {
             "Resume"
         }
-        _activePlayback.value = PlaybackSession(
+        _isPlayerMinimized.value = false
+        val session = PlaybackSession(
             mediaId = progress.mediaId,
             type = progress.type,
             title = progress.title,
@@ -389,11 +586,14 @@ class MainViewModel(
             posterUrl = progress.posterUrl,
             backdropUrl = progress.backdropUrl,
             streamUrl = url,
+            isTorrent = url.startsWith("magnet:", true),
             season = progress.season,
             episode = progress.episode,
             episodeTitle = progress.episodeTitle,
             startPositionMs = progress.positionMs
         )
+        _activePlayback.value = session
+        loadSkipSegmentsForSession(session)
     }
 
     fun savePlaybackProgress(positionMs: Long, durationMs: Long) {
@@ -424,6 +624,7 @@ class MainViewModel(
     }
 
     fun clearPlayback() {
+        _isPlayerMinimized.value = false
         _activePlayback.value = null
     }
 
@@ -448,6 +649,22 @@ class MainViewModel(
 
     fun openCatalogRow(row: CatalogRow) {
         _selectedCatalogRow.value = row
+    }
+
+    fun openLanguageFeed(lang: DiscoveryFeeds.LangFeed, onReady: () -> Unit) {
+        viewModelScope.launch(CrashGuard.handler) {
+            val s = prefsRepo.settingsFlow.first()
+            _selectedCatalogRow.value = mediaRepo.loadLanguageDiscoveryRow(lang, s)
+            onReady()
+        }
+    }
+
+    fun openGenreFeed(genre: DiscoveryFeeds.GenreFeed, onReady: () -> Unit) {
+        viewModelScope.launch(CrashGuard.handler) {
+            val s = prefsRepo.settingsFlow.first()
+            _selectedCatalogRow.value = mediaRepo.loadGenreDiscoveryRow(genre, s)
+            onReady()
+        }
     }
 
     fun openPerson(personId: Int?, fallbackName: String, fallbackUrl: String?) {
@@ -665,6 +882,148 @@ class MainViewModel(
         viewModelScope.launch { prefsRepo.deleteProfile(profileId) }
     }
 
+    fun verifyProfilePin(profile: UserProfile, pin: String): Boolean {
+        if (!profile.isPinLocked) return true
+        if (PinGuard.remainingMs() > 0L) return false
+        val ok = ProfileLock.verify(pin, profile.pinHash, profile.pinSalt)
+        if (ok) PinGuard.ok() else PinGuard.miss()
+        return ok
+    }
+
+    fun updateProfilePin(profileId: String, newPin: String) {
+        viewModelScope.launch {
+            if (newPin.isBlank()) {
+                prefsRepo.updateProfilePin(profileId, "", "")
+                _settingsMessage.value = "Profile PIN removed"
+            } else {
+                val (hash, salt) = ProfileLock.hash(newPin)
+                prefsRepo.updateProfilePin(profileId, hash, salt)
+                _settingsMessage.value = "Profile PIN updated"
+            }
+        }
+    }
+
+    fun refreshInstalledPluginSets() {
+        _installedCsIds.value = mediaRepo.csHost.installed().map { "${it.internalName}@${it.repoTag}" }.toSet()
+        _installedNuvioIds.value = mediaRepo.nuvioHost.installed().map { "${it.id}@${it.repoTag}" }.toSet()
+    }
+
+    fun installCsRepo(input: String) {
+        viewModelScope.launch(CrashGuard.handler) {
+            _addonMessage.value = "Checking CloudStream repository..."
+            mediaRepo.resolveCsRepo(input)
+                .onSuccess { repo ->
+                    prefsRepo.upsertCsRepo(repo)
+                    val plugins = mediaRepo.listCsPlugins(repo)
+                    _csPluginsByRepo.update { it + (repo.url to plugins) }
+                    _addonMessage.value = "Added CloudStream repo: ${repo.name} (${plugins.size} plugins)"
+                }
+                .onFailure { err ->
+                    _addonMessage.value = "CloudStream repo error: ${err.message}"
+                }
+        }
+    }
+
+    fun loadCsRepoPlugins(repo: InstalledCsRepo) {
+        viewModelScope.launch(CrashGuard.handler) {
+            val plugins = mediaRepo.listCsPlugins(repo)
+            _csPluginsByRepo.update { it + (repo.url to plugins) }
+        }
+    }
+
+    fun removeCsRepo(repoUrl: String) {
+        viewModelScope.launch {
+            mediaRepo.csHost.uninstallRepo(repoUrl)
+            prefsRepo.removeCsRepo(repoUrl)
+            _csPluginsByRepo.update { it - repoUrl }
+            refreshInstalledPluginSets()
+            _addonMessage.value = "Removed CloudStream repository"
+        }
+    }
+
+    fun installCsPlugin(plugin: CsPluginInfo, repoUrl: String) {
+        viewModelScope.launch(CrashGuard.handler) {
+            _addonMessage.value = "Installing ${plugin.name}..."
+            mediaRepo.installCsPlugin(plugin, repoUrl)
+                .onSuccess { count ->
+                    refreshInstalledPluginSets()
+                    _addonMessage.value = "Installed ${plugin.name} ($count sources registered)"
+                }
+                .onFailure { err ->
+                    _addonMessage.value = "Failed ${plugin.name}: ${err.message}"
+                }
+        }
+    }
+
+    fun uninstallCsPlugin(plugin: CsPluginInfo, repoUrl: String) {
+        mediaRepo.uninstallCsPlugin(plugin, repoUrl)
+        refreshInstalledPluginSets()
+        _addonMessage.value = "Uninstalled ${plugin.name}"
+    }
+
+    fun installNuvioRepo(input: String) {
+        viewModelScope.launch(CrashGuard.handler) {
+            _addonMessage.value = "Checking Nuvio JS repository..."
+            mediaRepo.resolveNuvioRepo(input)
+                .onSuccess { repo ->
+                    prefsRepo.upsertNuvioRepo(repo)
+                    val scrapers = mediaRepo.listNuvioScrapers(repo)
+                    _nuvioScrapersByRepo.update { it + (repo.url to scrapers) }
+                    _addonMessage.value = "Added Nuvio JS repo: ${repo.name} (${scrapers.size} scrapers)"
+                }
+                .onFailure { err ->
+                    _addonMessage.value = "Nuvio repo error: ${err.message}"
+                }
+        }
+    }
+
+    fun loadNuvioRepoScrapers(repo: InstalledNuvioRepo) {
+        viewModelScope.launch(CrashGuard.handler) {
+            val scrapers = mediaRepo.listNuvioScrapers(repo)
+            _nuvioScrapersByRepo.update { it + (repo.url to scrapers) }
+        }
+    }
+
+    fun removeNuvioRepo(repoUrl: String) {
+        viewModelScope.launch {
+            mediaRepo.nuvioHost.uninstallRepo(repoUrl)
+            prefsRepo.removeNuvioRepo(repoUrl)
+            _nuvioScrapersByRepo.update { it - repoUrl }
+            refreshInstalledPluginSets()
+            _addonMessage.value = "Removed Nuvio JS repository"
+        }
+    }
+
+    fun installNuvioScraper(scraper: NuvioScraperInfo, repoUrl: String) {
+        viewModelScope.launch(CrashGuard.handler) {
+            _addonMessage.value = "Installing ${scraper.name}..."
+            mediaRepo.installNuvioScraper(scraper, repoUrl)
+                .onSuccess {
+                    refreshInstalledPluginSets()
+                    _addonMessage.value = "Installed Nuvio JS scraper: ${scraper.name}"
+                }
+                .onFailure { err ->
+                    _addonMessage.value = "Failed ${scraper.name}: ${err.message}"
+                }
+        }
+    }
+
+    fun uninstallNuvioScraper(scraper: NuvioScraperInfo, repoUrl: String) {
+        mediaRepo.uninstallNuvioScraper(scraper, repoUrl)
+        refreshInstalledPluginSets()
+        _addonMessage.value = "Uninstalled ${scraper.name}"
+    }
+
+    fun clearCloudflareCookies() {
+        runCatching { CookieManager.getInstance().removeAllCookies(null) }
+        _addonMessage.value = "Cleared Cloudflare cookies"
+    }
+
+    fun resetSourceHealth() {
+        SourceHealth.reset()
+        _settingsMessage.value = "Source health statistics reset"
+    }
+
     fun installAddon(manifestUrl: String) {
         viewModelScope.launch {
             _addonMessage.value = null
@@ -697,10 +1056,14 @@ class MainViewModel(
         viewModelScope.launch {
             val prev = prefsRepo.settingsFlow.first()
             prefsRepo.updateSettings(updated)
+            ZuuvioLayout.setMode(updated.layoutMode)
+            ZuuvioHaptics.enabled = updated.enableHaptics
             _settingsMessage.value = "Settings saved"
             val needsReload = prev.tmdbApiKey != updated.tmdbApiKey ||
                 prev.kidsSafeFilter != updated.kidsSafeFilter ||
-                prev.showDemoFallback != updated.showDemoFallback
+                prev.showDemoFallback != updated.showDemoFallback ||
+                prev.showArchiveFreeFilms != updated.showArchiveFreeFilms ||
+                prev.includeAdultContent != updated.includeAdultContent
             if (needsReload) {
                 refreshHome()
             }

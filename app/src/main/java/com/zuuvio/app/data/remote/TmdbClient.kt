@@ -37,7 +37,8 @@ private data class TmdbMediaDto(
     @SerialName("release_date") val releaseDate: String? = null,
     @SerialName("first_air_date") val firstAirDate: String? = null,
     @SerialName("vote_average") val voteAverage: Double? = null,
-    @SerialName("media_type") val mediaType: String? = null
+    @SerialName("media_type") val mediaType: String? = null,
+    @SerialName("original_language") val originalLanguage: String = ""
 )
 
 @Serializable
@@ -118,6 +119,7 @@ private data class TmdbDetailDto(
     @SerialName("vote_average") val voteAverage: Double? = null,
     val runtime: Int? = null,
     val status: String? = null,
+    @SerialName("original_language") val originalLanguage: String = "",
     val genres: List<TmdbGenreDto> = emptyList(),
     val credits: TmdbCreditsDto? = null,
     val videos: TmdbVideosDto? = null,
@@ -195,7 +197,8 @@ class TmdbClient(
                 rating = detail.voteAverage,
                 genres = detail.genres.map { it.name },
                 imdbId = imdbId,
-                tmdbId = detail.id
+                tmdbId = detail.id,
+                originalLanguage = detail.originalLanguage
             )
             val trailer = detail.videos?.results
                 ?.firstOrNull { it.site.equals("YouTube", true) && it.type.equals("Trailer", true) }

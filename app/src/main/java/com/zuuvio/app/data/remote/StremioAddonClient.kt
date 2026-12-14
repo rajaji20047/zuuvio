@@ -118,20 +118,40 @@ class StremioAddonClient(
             val body = getString(url)
             val parsed = json.decodeFromString<StremioStreamResponse>(body)
             parsed.streams.mapNotNull { dto ->
-                val playUrl = dto.url ?: dto.externalUrl ?: return@mapNotNull null
+                val trackerQuery = dto.sources
+                    .filter { it.startsWith("tracker:", true) }
+                    .joinToString("") { "&tr=${URLEncoder.encode(it.removePrefix("tracker:"), "UTF-8")}" }
+                val magnetFromHash = dto.infoHash?.takeIf { it.isNotBlank() }?.let { hash ->
+                    "magnet:?xt=urn:btih:$hash$trackerQuery"
+                }
+                val playUrl = dto.url ?: magnetFromHash ?: dto.externalUrl ?: return@mapNotNull null
                 val rawTitle = dto.title ?: dto.name ?: "Stream"
                 val detectedQuality = extractQuality(rawTitle + " " + dto.description.orEmpty())
+                val qInt = Regex("""\b(2160|1440|1080|720|480|360)p?\b""", RegexOption.IGNORE_CASE)
+                    .find("$rawTitle ${dto.description.orEmpty()}")
+                    ?.groupValues?.getOrNull(1)?.toIntOrNull()
+                    ?: when (detectedQuality) {
+                        "4K" -> 2160
+                        "1080p" -> 1080
+                        "720p" -> 720
+                        "480p" -> 480
+                        else -> 0
+                    }
+                val isMagnet = playUrl.startsWith("magnet:", ignoreCase = true) || !dto.infoHash.isNullOrBlank()
                 StreamSource(
                     title = dto.name?.takeIf { it.isNotBlank() } ?: rawTitle.lineSequence().firstOrNull().orEmpty(),
                     url = playUrl,
                     addonName = addon.manifest.name,
                     quality = detectedQuality,
                     description = dto.description ?: dto.title.orEmpty(),
-                    isExternal = dto.url == null && dto.externalUrl != null,
+                    isExternal = dto.url == null && magnetFromHash == null && dto.externalUrl != null,
                     headers = dto.behaviorHints?.proxyHeaders?.request.orEmpty(),
                     subtitles = dto.subtitles.filter { it.url.isNotBlank() }.map {
                         SubtitleTrack(id = it.id, url = it.url, lang = it.lang, label = it.lang.uppercase())
-                    }
+                    },
+                    qualityInt = qInt,
+                    isTorrent = isMagnet,
+                    fileIdx = dto.fileIdx
                 )
             }
         }.getOrDefault(emptyList())

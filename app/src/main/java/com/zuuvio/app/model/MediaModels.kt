@@ -31,7 +31,10 @@ data class MediaItem(
     val rating: Double? = null,
     val genres: List<String> = emptyList(),
     val imdbId: String? = null,
-    val tmdbId: Int? = null
+    val tmdbId: Int? = null,
+    val originalLanguage: String = "",
+    val isFree: Boolean = false,
+    val sourceBase: String = ""
 )
 
 @Serializable
@@ -91,7 +94,35 @@ data class StreamSource(
     val description: String = "",
     val isExternal: Boolean = false,
     val headers: Map<String, String> = emptyMap(),
-    val subtitles: List<SubtitleTrack> = emptyList()
+    val subtitles: List<SubtitleTrack> = emptyList(),
+    val qualityInt: Int = 0,
+    val isTorrent: Boolean = false,
+    val fileIdx: Int? = null
+) {
+    val resolvedQualityInt: Int
+        get() = if (qualityInt > 0) qualityInt else when {
+            quality.contains("2160") || quality.contains("4K", ignoreCase = true) -> 2160
+            quality.contains("1440") || quality.contains("2K", ignoreCase = true) -> 1440
+            quality.contains("1080") -> 1080
+            quality.contains("720") -> 720
+            quality.contains("480") -> 480
+            quality.contains("360") -> 360
+            else -> Regex("""\b(2160|1440|1080|720|480|360)p?\b""", RegexOption.IGNORE_CASE)
+                .find("$title $description $quality")
+                ?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+        }
+}
+
+enum class SkipKind(val label: String) {
+    INTRO("Skip Intro"),
+    RECAP("Skip Recap"),
+    OUTRO("Skip Outro")
+}
+
+data class SkipSegment(
+    val kind: SkipKind,
+    val startMs: Long,
+    val endMs: Long
 )
 
 @Serializable

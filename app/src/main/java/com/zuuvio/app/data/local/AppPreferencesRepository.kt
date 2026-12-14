@@ -11,6 +11,8 @@ import com.zuuvio.app.model.AppSettings
 import com.zuuvio.app.model.CustomCollection
 import com.zuuvio.app.model.DownloadEntry
 import com.zuuvio.app.model.InstalledAddon
+import com.zuuvio.app.model.InstalledCsRepo
+import com.zuuvio.app.model.InstalledNuvioRepo
 import com.zuuvio.app.model.MediaItem
 import com.zuuvio.app.model.NuvioBackupPayload
 import com.zuuvio.app.model.ProfileLibraryState
@@ -37,6 +39,8 @@ class AppPreferencesRepository(
         val ADDONS = stringPreferencesKey("addons_json")
         val SETTINGS = stringPreferencesKey("settings_json")
         val LIBRARIES_BY_PROFILE = stringPreferencesKey("libraries_by_profile_json")
+        val CS_REPOS = stringPreferencesKey("cs_repos_json")
+        val NUVIO_REPOS = stringPreferencesKey("nuvio_repos_json")
     }
 
     val profilesFlow: Flow<List<UserProfile>> = context.dataStore.data.map { prefs ->
@@ -67,6 +71,14 @@ class AppPreferencesRepository(
         else runCatching { json.decodeFromString<Map<String, ProfileLibraryState>>(raw) }.getOrDefault(emptyMap())
     }
 
+    val csReposFlow: Flow<List<InstalledCsRepo>> = context.dataStore.data.map { prefs ->
+        decodeCsRepos(prefs[Keys.CS_REPOS])
+    }
+
+    val nuvioReposFlow: Flow<List<InstalledNuvioRepo>> = context.dataStore.data.map { prefs ->
+        decodeNuvioRepos(prefs[Keys.NUVIO_REPOS])
+    }
+
     suspend fun setActiveProfile(profileId: String) {
         context.dataStore.edit { it[Keys.ACTIVE_PROFILE_ID] = profileId }
     }
@@ -95,6 +107,46 @@ class AppPreferencesRepository(
             if (prefs[Keys.ACTIVE_PROFILE_ID] == profileId) {
                 prefs[Keys.ACTIVE_PROFILE_ID] = remaining.first().id
             }
+        }
+    }
+
+    suspend fun updateProfilePin(profileId: String, pinHash: String, pinSalt: String) {
+        context.dataStore.edit { prefs ->
+            val current = decodeProfiles(prefs[Keys.PROFILES])
+            val updated = current.map { p ->
+                if (p.id == profileId) p.copy(pinHash = pinHash, pinSalt = pinSalt) else p
+            }
+            prefs[Keys.PROFILES] = json.encodeToString(updated)
+        }
+    }
+
+    suspend fun upsertCsRepo(repo: InstalledCsRepo) {
+        context.dataStore.edit { prefs ->
+            val current = decodeCsRepos(prefs[Keys.CS_REPOS])
+            val updated = current.filterNot { it.url.equals(repo.url, ignoreCase = true) } + repo
+            prefs[Keys.CS_REPOS] = json.encodeToString(updated)
+        }
+    }
+
+    suspend fun removeCsRepo(url: String) {
+        context.dataStore.edit { prefs ->
+            val current = decodeCsRepos(prefs[Keys.CS_REPOS])
+            prefs[Keys.CS_REPOS] = json.encodeToString(current.filterNot { it.url.equals(url, ignoreCase = true) })
+        }
+    }
+
+    suspend fun upsertNuvioRepo(repo: InstalledNuvioRepo) {
+        context.dataStore.edit { prefs ->
+            val current = decodeNuvioRepos(prefs[Keys.NUVIO_REPOS])
+            val updated = current.filterNot { it.url.equals(repo.url, ignoreCase = true) } + repo
+            prefs[Keys.NUVIO_REPOS] = json.encodeToString(updated)
+        }
+    }
+
+    suspend fun removeNuvioRepo(url: String) {
+        context.dataStore.edit { prefs ->
+            val current = decodeNuvioRepos(prefs[Keys.NUVIO_REPOS])
+            prefs[Keys.NUVIO_REPOS] = json.encodeToString(current.filterNot { it.url.equals(url, ignoreCase = true) })
         }
     }
 
@@ -263,7 +315,9 @@ class AppPreferencesRepository(
             settings = prefs[Keys.SETTINGS]?.let {
                 runCatching { json.decodeFromString<AppSettings>(it) }.getOrElse { AppSettings() }
             } ?: AppSettings(),
-            librariesByProfile = decodeLibraries(prefs[Keys.LIBRARIES_BY_PROFILE])
+            librariesByProfile = decodeLibraries(prefs[Keys.LIBRARIES_BY_PROFILE]),
+            csRepos = decodeCsRepos(prefs[Keys.CS_REPOS]),
+            nuvioRepos = decodeNuvioRepos(prefs[Keys.NUVIO_REPOS])
         )
         return json.encodeToString(payload)
     }
@@ -278,11 +332,25 @@ class AppPreferencesRepository(
             if (payload.addons.isNotEmpty()) {
                 prefs[Keys.ADDONS] = json.encodeToString(payload.addons)
             }
+            if (payload.csRepos.isNotEmpty()) {
+                prefs[Keys.CS_REPOS] = json.encodeToString(payload.csRepos)
+            }
+            if (payload.nuvioRepos.isNotEmpty()) {
+                prefs[Keys.NUVIO_REPOS] = json.encodeToString(payload.nuvioRepos)
+            }
             prefs[Keys.SETTINGS] = json.encodeToString(payload.settings)
             prefs[Keys.LIBRARIES_BY_PROFILE] = json.encodeToString(payload.librariesByProfile)
         }
         payload
     }
+
+    private fun decodeCsRepos(raw: String?): List<InstalledCsRepo> =
+        if (raw.isNullOrBlank()) emptyList()
+        else runCatching { json.decodeFromString<List<InstalledCsRepo>>(raw) }.getOrDefault(emptyList())
+
+    private fun decodeNuvioRepos(raw: String?): List<InstalledNuvioRepo> =
+        if (raw.isNullOrBlank()) emptyList()
+        else runCatching { json.decodeFromString<List<InstalledNuvioRepo>>(raw) }.getOrDefault(emptyList())
 
     private fun decodeProfiles(raw: String?): List<UserProfile> =
         if (raw.isNullOrBlank()) defaultProfiles()

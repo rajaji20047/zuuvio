@@ -71,7 +71,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
+import com.zuuvio.app.data.reikai.ExternalPlayer
+import com.zuuvio.app.data.reikai.StreamLang
+import com.zuuvio.app.data.reikai.StreamRank
+import com.zuuvio.app.data.reikai.YouTubeTrailer
 import com.zuuvio.app.model.CastMember
 import com.zuuvio.app.model.CustomCollection
 import com.zuuvio.app.model.MediaItem
@@ -110,7 +119,13 @@ fun DetailScreen(
     onFetchMovieStreams: () -> Unit,
     onFetchEpisodeStreams: (season: Int, episode: Int, title: String) -> Unit,
     onPlayStream: (StreamSource) -> Unit,
-    onDownloadStream: (StreamSource, MediaItem, season: Int?, episode: Int?, episodeTitle: String?) -> Unit
+    onDownloadStream: (StreamSource, MediaItem, season: Int?, episode: Int?, episodeTitle: String?) -> Unit,
+    onFetchMovieStreamsWithLang: (StreamLang) -> Unit = { onFetchMovieStreams() },
+    onFetchEpisodeStreamsWithLang: (Int, Int, String, StreamLang) -> Unit = { s, e, t, _ -> onFetchEpisodeStreams(s, e, t) },
+    resolvedTrailer: YouTubeTrailer.Source? = null,
+    isResolvingTrailer: Boolean = false,
+    onResolveTrailer: (String) -> Unit = {},
+    onClearTrailer: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val detail = state.detail
@@ -118,6 +133,8 @@ fun DetailScreen(
     var showCustomUrlDialog by remember { mutableStateOf(false) }
     var showCollectionDialog by remember { mutableStateOf(false) }
     var overviewExpanded by remember { mutableStateOf(false) }
+    var activeTrailerUrl by remember { mutableStateOf<String?>(null) }
+    var selectedAudioLang by remember { mutableStateOf(StreamLang.ANY) }
 
     Box(
         modifier = Modifier
@@ -294,9 +311,10 @@ fun DetailScreen(
                                 DetailCircleAction(
                                     icon = Icons.Default.SmartDisplay,
                                     contentDescription = "Trailer",
-                                    active = false,
+                                    active = activeTrailerUrl != null,
                                     onClick = {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(trailer)))
+                                        activeTrailerUrl = trailer
+                                        onResolveTrailer(trailer)
                                     }
                                 )
                             }
@@ -554,15 +572,62 @@ fun DetailScreen(
                     }
                 }
 
+                Spacer(Modifier.height(10.dp))
+
+                // Audio language pre-filter pills
+                val origLangCode = detail?.item?.originalLanguage.orEmpty()
+                val langChips = listOf(
+                    StreamLang.ANY, StreamLang.ENGLISH, StreamLang.HINDI,
+                    StreamLang.TAMIL, StreamLang.TELUGU, StreamLang.MALAYALAM,
+                    StreamLang.KANNADA, StreamLang.KOREAN, StreamLang.SPANISH, StreamLang.FRENCH
+                ).sortedBy { l ->
+                    if (l != StreamLang.ANY && origLangCode.isNotBlank() && origLangCode.startsWith(l.code, true)) 0
+                    else if (l == StreamLang.ANY) 1
+                    else 2
+                }
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(bottom = 10.dp)
+                ) {
+                    items(langChips.size) { i ->
+                        val l = langChips[i]
+                        val isOrig = l != StreamLang.ANY && origLangCode.isNotBlank() && origLangCode.startsWith(l.code, true)
+                        FilterChip(
+                            selected = selectedAudioLang == l,
+                            onClick = {
+                                selectedAudioLang = l
+                                val s = state.streamTargetSeason
+                                val e = state.streamTargetEpisode
+                                if (s != null && e != null) {
+                                    onFetchEpisodeStreamsWithLang(s, e, state.streamTargetEpisodeTitle.orEmpty(), l)
+                                } else {
+                                    onFetchMovieStreamsWithLang(l)
+                                }
+                            },
+                            shape = CircleShape,
+                            label = {
+                                Text(if (isOrig) "${l.label} (Original)" else l.label, fontSize = 11.sp)
+                            }
+                        )
+                    }
+                }
+
                 when {
-                    state.isLoadingStreams -> {
+                    state.isLoadingStreams || !state.autoResolveStatus.isNullOrBlank() -> {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(160.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                                val statusMsg = state.autoResolveStatus ?: "Searching Stremio, CloudStream & Nuvio JS..."
+                                Text(statusMsg, style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
+                            }
                         }
                     }
                     state.streams.isEmpty() -> {
@@ -576,12 +641,12 @@ fun DetailScreen(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    text = "No addon streams returned",
+                                    text = "No streams returned",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = NuvioTextPrimary
                                 )
                                 Text(
-                                    text = "Install a Stremio-compatible stream addon in Profile → Addons, or tap 'Direct URL' above to play an MP4 / HLS (.m3u8) / LAN stream.",
+                                    text = "Install Stremio addons, CloudStream (.cs3), or Nuvio JS scrapers in Profile → Sources, or tap 'Direct URL' above.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = NuvioTextSecondary
                                 )
@@ -594,6 +659,7 @@ fun DetailScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(state.streams) { stream ->
+                                val seeds = StreamRank.seeders(stream)
                                 Surface(
                                     color = NuvioSurfaceElevated,
                                     shape = RoundedCornerShape(14.dp),
@@ -602,10 +668,14 @@ fun DetailScreen(
                                         .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
                                         .clickable {
                                             if (stream.isExternal || useExternalPlayer) {
-                                                val intent = Intent(Intent.ACTION_VIEW).apply {
-                                                    setDataAndType(Uri.parse(stream.url), "video/*")
-                                                }
-                                                context.startActivity(Intent.createChooser(intent, "Open stream with"))
+                                                ExternalPlayer.open(
+                                                    context,
+                                                    stream.url,
+                                                    detail?.item?.title ?: stream.title,
+                                                    stream.headers,
+                                                    stream.subtitles,
+                                                    0L
+                                                )
                                             } else {
                                                 showStreamsSheet = false
                                                 onPlayStream(stream)
@@ -622,7 +692,7 @@ fun DetailScreen(
                                             shape = RoundedCornerShape(8.dp)
                                         ) {
                                             Text(
-                                                text = stream.quality,
+                                                text = if (stream.isTorrent) "${stream.quality} P2P" else stream.quality,
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.Bold,
                                                 color = NuvioSecondary,
@@ -637,15 +707,20 @@ fun DetailScreen(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
+                                            val extraInfo = buildString {
+                                                append(stream.addonName)
+                                                if (seeds >= 0) append(" • $seeds seeds")
+                                                if (stream.description.isNotBlank()) append(" • ${stream.description}")
+                                            }
                                             Text(
-                                                text = "${stream.addonName} • ${stream.description}".trim(),
+                                                text = extraInfo,
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = NuvioTextSecondary,
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
-                                        if (!stream.isExternal) {
+                                        if (!stream.isExternal && !stream.isTorrent) {
                                             IconButton(onClick = {
                                                 onDownloadStream(
                                                     stream,
@@ -660,10 +735,14 @@ fun DetailScreen(
                                             }
                                         }
                                         IconButton(onClick = {
-                                            val intent = Intent(Intent.ACTION_VIEW).apply {
-                                                setDataAndType(Uri.parse(stream.url), "video/*")
-                                            }
-                                            context.startActivity(Intent.createChooser(intent, "Open in External Player"))
+                                            ExternalPlayer.open(
+                                                context,
+                                                stream.url,
+                                                detail?.item?.title ?: stream.title,
+                                                stream.headers,
+                                                stream.subtitles,
+                                                0L
+                                            )
                                         }) {
                                             Icon(Icons.Default.OpenInNew, contentDescription = "External Player", tint = NuvioTextSecondary)
                                         }
@@ -775,6 +854,78 @@ fun DetailScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showCollectionDialog = false }) { Text("Done") }
+            }
+        )
+    }
+
+    if (activeTrailerUrl != null) {
+        val rawUrl = activeTrailerUrl!!
+        AlertDialog(
+            onDismissRequest = {
+                activeTrailerUrl = null
+                onClearTrailer()
+            },
+            title = { Text("Trailer") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    when {
+                        isResolvingTrailer -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(16f / 9f)
+                                    .background(Color.Black, RoundedCornerShape(12.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                        resolvedTrailer != null -> {
+                            val trailerPlayer = remember(resolvedTrailer.url) {
+                                ExoPlayer.Builder(context).build().apply {
+                                    setMediaItem(androidx.media3.common.MediaItem.fromUri(resolvedTrailer.url))
+                                    playWhenReady = true
+                                    prepare()
+                                }
+                            }
+                            DisposableEffect(trailerPlayer) {
+                                onDispose { trailerPlayer.release() }
+                            }
+                            AndroidView(
+                                factory = { ctx ->
+                                    PlayerView(ctx).apply {
+                                        player = trailerPlayer
+                                        useController = true
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(16f / 9f)
+                                    .clip(RoundedCornerShape(12.dp))
+                            )
+                        }
+                        else -> {
+                            Text(
+                                text = "Could not extract direct trailer stream. You can open it in YouTube instead.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = NuvioTextSecondary
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(rawUrl)))
+                    activeTrailerUrl = null
+                    onClearTrailer()
+                }) { Text("Open YouTube") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    activeTrailerUrl = null
+                    onClearTrailer()
+                }) { Text("Close") }
             }
         )
     }

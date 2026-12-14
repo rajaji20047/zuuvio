@@ -72,13 +72,24 @@ enum class SubtitleColorPreset(val label: String, val colorInt: Int) {
 }
 
 @Serializable
+enum class LayoutMode(val label: String) {
+    AUTO("Auto"),
+    MOBILE("Mobile"),
+    TV("Android TV")
+}
+
+@Serializable
 data class UserProfile(
     val id: String,
     val name: String,
     val avatarEmoji: String = "🎬",
     val accentColorHex: Long = 0xFF7C4DFF,
-    val isKids: Boolean = false
-)
+    val isKids: Boolean = false,
+    val pinHash: String = "",
+    val pinSalt: String = ""
+) {
+    val isPinLocked: Boolean get() = pinHash.isNotBlank() && pinSalt.isNotBlank()
+}
 
 @Serializable
 data class AppSettings(
@@ -152,7 +163,23 @@ data class AppSettings(
     val traktUsername: String = "",
     val simklSyncEnabled: Boolean = false,
     val simklClientId: String = "",
-    val autoScrobble: Boolean = true
+    val autoScrobble: Boolean = true,
+
+    // Reikai Merged Stream, Torrent, Subtitles, Archive, Layout & Controls
+    val autoResolveBestStream: Boolean = false,
+    val allowTorrentStreams: Boolean = true,
+    val preferredStreamLangCode: String = "",
+    val maxStreamQualityCap: Int = 0,
+    val autoFailoverStream: Boolean = true,
+    val enableOpenSubtitles: Boolean = true,
+    val openSubtitlesLanguages: String = "en",
+    val openSubtitlesIncludeHi: Boolean = true,
+    val showArchiveFreeFilms: Boolean = true,
+    val includeAdultContent: Boolean = false,
+    val externalPlayerPackage: String = "",
+    val layoutMode: LayoutMode = LayoutMode.AUTO,
+    val enableHaptics: Boolean = true,
+    val useMiniPlayer: Boolean = true
 ) {
     fun resolvedAccentColorHex(): Long {
         val hex = customAccentHex.trim().removePrefix("#")
@@ -179,5 +206,7 @@ data class NuvioBackupPayload(
     val profiles: List<UserProfile> = emptyList(),
     val addons: List<InstalledAddon> = emptyList(),
     val settings: AppSettings = AppSettings(),
-    val librariesByProfile: Map<String, ProfileLibraryState> = emptyMap()
+    val librariesByProfile: Map<String, ProfileLibraryState> = emptyMap(),
+    val csRepos: List<InstalledCsRepo> = emptyList(),
+    val nuvioRepos: List<InstalledNuvioRepo> = emptyList()
 )

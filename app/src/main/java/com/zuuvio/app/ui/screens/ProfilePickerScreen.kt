@@ -23,6 +23,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import com.zuuvio.app.data.reikai.PinGuard
+import com.zuuvio.app.data.reikai.ProfileLock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -63,9 +70,13 @@ fun ProfilePickerScreen(
     activeProfileId: String,
     onSelectProfile: (UserProfile) -> Unit,
     onAddProfile: (name: String, emoji: String, accentHex: Long, isKids: Boolean) -> Unit,
-    onDeleteProfile: (String) -> Unit
+    onDeleteProfile: (String) -> Unit,
+    onVerifyProfilePin: (UserProfile, String) -> Boolean = { _, _ -> true },
+    onUpdateProfilePin: (profileId: String, newPin: String) -> Unit = { _, _ -> }
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
+    var unlockPromptProfile by remember { mutableStateOf<UserProfile?>(null) }
+    var managePinProfile by remember { mutableStateOf<UserProfile?>(null) }
 
     Column(
         modifier = Modifier
@@ -108,7 +119,13 @@ fun ProfilePickerScreen(
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.clickable { onSelectProfile(profile) }
+                    modifier = Modifier.clickable {
+                        if (profile.isPinLocked && profile.id != activeProfileId) {
+                            unlockPromptProfile = profile
+                        } else {
+                            onSelectProfile(profile)
+                        }
+                    }
                 ) {
                     Box(
                         modifier = Modifier
@@ -123,6 +140,19 @@ fun ProfilePickerScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(text = profile.avatarEmoji, fontSize = 36.sp)
+                        IconButton(
+                            onClick = { managePinProfile = profile },
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (profile.isPinLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                                contentDescription = "Profile PIN",
+                                tint = if (profile.isPinLocked) MaterialTheme.colorScheme.primary else NuvioTextSecondary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
                         if (profiles.size > 1) {
                             IconButton(
                                 onClick = { onDeleteProfile(profile.id) },
@@ -174,6 +204,113 @@ fun ProfilePickerScreen(
                 )
             }
         }
+    }
+
+    if (unlockPromptProfile != null) {
+        val target = unlockPromptProfile!!
+        var enteredPin by remember { mutableStateOf("") }
+        var pinError by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { unlockPromptProfile = null },
+            title = { Text("Enter ${target.name}'s PIN") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = enteredPin,
+                        onValueChange = {
+                            if (it.length <= ProfileLock.PIN_LENGTH && it.all(Char::isDigit)) {
+                                enteredPin = it
+                                pinError = null
+                            }
+                        },
+                        label = { Text("4-digit PIN") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (!pinError.isNullOrBlank()) {
+                        Text(pinError!!, style = MaterialTheme.typography.labelMedium, color = Color(0xFFFF5252))
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val rem = PinGuard.remainingMs()
+                        if (rem > 0L) {
+                            pinError = "Too many misses. Wait ${(rem / 1000) + 1}s."
+                        } else if (onVerifyProfilePin(target, enteredPin)) {
+                            unlockPromptProfile = null
+                            onSelectProfile(target)
+                        } else {
+                            val nextRem = PinGuard.remainingMs()
+                            pinError = if (nextRem > 0L) "Locked for ${(nextRem / 1000) + 1}s" else "Incorrect PIN"
+                            enteredPin = ""
+                        }
+                    },
+                    enabled = enteredPin.length == ProfileLock.PIN_LENGTH
+                ) {
+                    Text("Unlock")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { unlockPromptProfile = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (managePinProfile != null) {
+        val target = managePinProfile!!
+        var newPin by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { managePinProfile = null },
+            title = { Text(if (target.isPinLocked) "Manage ${target.name} PIN" else "Set ${target.name} PIN") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Leave blank or tap Remove PIN to unlock this profile.",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = NuvioTextSecondary
+                    )
+                    OutlinedTextField(
+                        value = newPin,
+                        onValueChange = { if (it.length <= ProfileLock.PIN_LENGTH && it.all(Char::isDigit)) newPin = it },
+                        label = { Text("New 4-digit PIN") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onUpdateProfilePin(target.id, newPin)
+                        managePinProfile = null
+                    },
+                    enabled = newPin.length == ProfileLock.PIN_LENGTH
+                ) {
+                    Text("Save PIN")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (target.isPinLocked) {
+                        TextButton(
+                            onClick = {
+                                onUpdateProfilePin(target.id, "")
+                                managePinProfile = null
+                            }
+                        ) {
+                            Text("Remove PIN")
+                        }
+                    }
+                    TextButton(onClick = { managePinProfile = null }) { Text("Cancel") }
+                }
+            }
+        )
     }
 
     if (showCreateDialog) {

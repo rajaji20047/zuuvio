@@ -1,25 +1,62 @@
 package com.zuuvio.app.data
 
+import android.content.Context
+import android.os.SystemClock
+import com.zuuvio.app.cs.CloudstreamRepos
+import com.zuuvio.app.cs.CsHost
+import com.zuuvio.app.cs.CsQuery
+import com.zuuvio.app.cs.CsResolver
+import com.zuuvio.app.data.reikai.Archive
+import com.zuuvio.app.data.reikai.DiscoveryFeeds
+import com.zuuvio.app.data.reikai.Http
+import com.zuuvio.app.data.reikai.ImdbRatings
+import com.zuuvio.app.data.reikai.OpenSubtitles
+import com.zuuvio.app.data.reikai.OsQuery
+import com.zuuvio.app.data.reikai.OsSubtitle
+import com.zuuvio.app.data.reikai.RankOpts
+import com.zuuvio.app.data.reikai.SkipTimes
+import com.zuuvio.app.data.reikai.SourceHealth
+import com.zuuvio.app.data.reikai.StreamLang
+import com.zuuvio.app.data.reikai.StreamProbe
+import com.zuuvio.app.data.reikai.StreamRank
+import com.zuuvio.app.data.reikai.YouTubeTrailer
+import com.zuuvio.app.data.reikai.softCall
 import com.zuuvio.app.data.remote.StremioAddonClient
 import com.zuuvio.app.data.remote.TmdbClient
 import com.zuuvio.app.model.AppSettings
 import com.zuuvio.app.model.CatalogRow
+import com.zuuvio.app.model.CsPluginInfo
 import com.zuuvio.app.model.InstalledAddon
+import com.zuuvio.app.model.InstalledCsRepo
+import com.zuuvio.app.model.InstalledNuvioRepo
 import com.zuuvio.app.model.MediaDetail
 import com.zuuvio.app.model.MediaItem
 import com.zuuvio.app.model.MediaType
+import com.zuuvio.app.model.NuvioScraperInfo
 import com.zuuvio.app.model.PersonDetail
+import com.zuuvio.app.model.SkipSegment
 import com.zuuvio.app.model.StreamSource
 import com.zuuvio.app.model.StremioManifest
 import com.zuuvio.app.model.SubtitleTrack
+import com.zuuvio.app.nuvio.NuvioHost
+import com.zuuvio.app.nuvio.NuvioRepos
+import com.zuuvio.app.nuvio.NuvioResolver
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.toList
 
 class MediaRepository(
+    private val appContext: Context,
     private val tmdbClient: TmdbClient,
     private val addonClient: StremioAddonClient
 ) {
+    val csHost: CsHost by lazy { CsHost.get(appContext) }
+    val nuvioHost: NuvioHost by lazy { NuvioHost.get(appContext) }
+
+    private fun effectiveTmdbKey(settings: AppSettings): String =
+        settings.tmdbApiKey.ifBlank { Http.DEFAULT_TMDB_KEY }
+
     suspend fun loadHomeCatalogs(
         settings: AppSettings,
         addons: List<InstalledAddon>,
@@ -27,39 +64,57 @@ class MediaRepository(
     ): List<CatalogRow> = coroutineScope {
         val rows = mutableListOf<CatalogRow>()
         val applyKidsFilter = isKidsProfile || settings.kidsSafeFilter
+        val key = effectiveTmdbKey(settings)
 
-        if (settings.tmdbApiKey.isNotBlank()) {
-            val tmdbTrendingMovies = async { tmdbClient.fetchTrending(settings.tmdbApiKey, "movie") }
-            val tmdbTrendingSeries = async { tmdbClient.fetchTrending(settings.tmdbApiKey, "tv") }
-            val tmdbPopularMovies = async { tmdbClient.fetchPopular(settings.tmdbApiKey, "movie") }
+        val tmdbTrendingMovies = async { tmdbClient.fetchTrending(key, "movie") }
+        val tmdbTrendingSeries = async { tmdbClient.fetchTrending(key, "tv") }
+        val tmdbPopularMovies = async { tmdbClient.fetchPopular(key, "movie") }
 
-            val mTrending = filterItems(tmdbTrendingMovies.await(), applyKidsFilter)
-            val sTrending = filterItems(tmdbTrendingSeries.await(), applyKidsFilter)
-            val mPopular = filterItems(tmdbPopularMovies.await(), applyKidsFilter)
-
-            if (mTrending.isNotEmpty()) rows += CatalogRow("tmdb_trending_movie", "Trending Movies", "TMDB", mTrending)
-            if (sTrending.isNotEmpty()) rows += CatalogRow("tmdb_trending_tv", "Trending Series", "TMDB", sTrending)
-            if (mPopular.isNotEmpty()) rows += CatalogRow("tmdb_popular_movie", "Popular Movies", "TMDB", mPopular)
+        val archiveJob = async {
+            if (settings.showArchiveFreeFilms && !applyKidsFilter) Archive.films() else emptyList()
         }
+
+        val mTrending = enrichCachedRatings(filterItems(tmdbTrendingMovies.await(), applyKidsFilter))
+        val sTrending = enrichCachedRatings(filterItems(tmdbTrendingSeries.await(), applyKidsFilter))
+        val mPopular = enrichCachedRatings(filterItems(tmdbPopularMovies.await(), applyKidsFilter))
+
+        if (mTrending.isNotEmpty()) rows += CatalogRow("tmdb_trending_movie", "Trending Movies", "TMDB", mTrending)
+        if (sTrending.isNotEmpty()) rows += CatalogRow("tmdb_trending_tv", "Trending Series", "TMDB", sTrending)
+        if (mPopular.isNotEmpty()) rows += CatalogRow("tmdb_popular_movie", "Popular Movies", "TMDB", mPopular)
 
         val enabledCatalogJobs = addons
             .filter { it.enabled && it.manifest.supportsResource("catalog") }
             .flatMap { addon ->
-                addon.manifest.catalogs.take(3).map { catalog ->
-                    async {
-                        val items = filterItems(addonClient.fetchCatalog(addon, catalog.type, catalog.id), applyKidsFilter)
-                        if (items.isEmpty()) null
-                        else CatalogRow(
-                            id = "${addon.manifest.id}_${catalog.type}_${catalog.id}",
-                            title = catalog.name.ifBlank { "${catalog.type.replaceFirstChar(Char::uppercase)} • ${catalog.id}" },
-                            sourceLabel = addon.manifest.name,
-                            items = items
-                        )
+                addon.manifest.catalogs
+                    .filterNot { it.type.equals("anime", ignoreCase = true) }
+                    .take(3)
+                    .map { catalog ->
+                        async {
+                            val items = enrichCachedRatings(
+                                filterItems(addonClient.fetchCatalog(addon, catalog.type, catalog.id), applyKidsFilter)
+                            )
+                            if (items.isEmpty()) null
+                            else CatalogRow(
+                                id = "${addon.manifest.id}_${catalog.type}_${catalog.id}",
+                                title = catalog.name.ifBlank { "${catalog.type.replaceFirstChar(Char::uppercase)} • ${catalog.id}" },
+                                sourceLabel = addon.manifest.name,
+                                items = items
+                            )
+                        }
                     }
-                }
             }
 
         rows += enabledCatalogJobs.awaitAll().filterNotNull()
+
+        val archiveFilms = archiveJob.await()
+        if (archiveFilms.isNotEmpty()) {
+            rows += CatalogRow(
+                id = "archive_free_films",
+                title = "Free Public-Domain Films",
+                sourceLabel = "Internet Archive",
+                items = archiveFilms
+            )
+        }
 
         if (rows.isEmpty() && settings.showDemoFallback) {
             rows += CatalogRow(
@@ -81,22 +136,25 @@ class MediaRepository(
     ): List<MediaItem> = coroutineScope {
         if (query.isBlank()) return@coroutineScope emptyList()
         val applyKidsFilter = isKidsProfile || settings.kidsSafeFilter
+        val key = effectiveTmdbKey(settings)
 
-        val tmdbJob = async {
-            if (settings.tmdbApiKey.isNotBlank()) tmdbClient.search(settings.tmdbApiKey, query)
-            else emptyList()
-        }
-
+        val tmdbJob = async { tmdbClient.search(key, query) }
         val addonJobs = addons
             .filter { it.enabled && it.manifest.supportsResource("catalog") }
             .flatMap { addon ->
-                addon.manifest.catalogs.take(2).map { cat ->
-                    async { addonClient.fetchCatalog(addon, cat.type, cat.id, searchQuery = query) }
-                }
+                addon.manifest.catalogs
+                    .filterNot { it.type.equals("anime", ignoreCase = true) }
+                    .take(2)
+                    .map { cat ->
+                        async { addonClient.fetchCatalog(addon, cat.type, cat.id, searchQuery = query) }
+                    }
             }
+        val archiveJob = async {
+            if (settings.showArchiveFreeFilms && !applyKidsFilter) Archive.films(query) else emptyList()
+        }
 
-        val combined = tmdbJob.await() + addonJobs.awaitAll().flatten()
-        filterItems(combined.distinctBy { it.id }, applyKidsFilter)
+        val combined = tmdbJob.await() + addonJobs.awaitAll().flatten() + archiveJob.await()
+        enrichCachedRatings(filterItems(combined.distinctBy { it.id }, applyKidsFilter))
     }
 
     suspend fun loadDetail(
@@ -104,18 +162,25 @@ class MediaRepository(
         settings: AppSettings,
         addons: List<InstalledAddon>
     ): MediaDetail = coroutineScope {
-        // 1. Direct TMDB lookup when tmdbId & key exist
-        if (item.tmdbId != null && settings.tmdbApiKey.isNotBlank()) {
-            val tmdbDetail = tmdbClient.fetchDetail(settings.tmdbApiKey, item.tmdbId, item.type)
-            if (tmdbDetail != null) return@coroutineScope tmdbDetail
+        if (item.isFree || item.id.startsWith("archive:")) {
+            return@coroutineScope MediaDetail(
+                item = item,
+                status = "Public Domain"
+            )
         }
 
-        // 2. TMDB Auto-Enrichment for IMDb-backed addon items
+        val key = effectiveTmdbKey(settings)
+        var resolved: MediaDetail? = null
+
+        if (item.tmdbId != null) {
+            resolved = tmdbClient.fetchDetail(key, item.tmdbId, item.type)
+        }
+
         val lookupId = item.imdbId ?: item.id
-        if (settings.tmdbAutoEnrich && settings.tmdbApiKey.isNotBlank() && lookupId.startsWith("tt")) {
-            val enriched = tmdbClient.fetchDetailByImdbId(settings.tmdbApiKey, lookupId, item.type)
+        if (resolved == null && settings.tmdbAutoEnrich && lookupId.startsWith("tt")) {
+            val enriched = tmdbClient.fetchDetailByImdbId(key, lookupId, item.type)
             if (enriched != null) {
-                return@coroutineScope enriched.copy(
+                resolved = enriched.copy(
                     item = enriched.item.copy(
                         posterUrl = enriched.item.posterUrl ?: item.posterUrl,
                         backdropUrl = enriched.item.backdropUrl ?: item.backdropUrl
@@ -124,72 +189,188 @@ class MediaRepository(
             }
         }
 
-        // 3. Fallback to enabled meta addons
-        val metaAddons = addons.filter { it.enabled && it.manifest.supportsResource("meta") }
-        for (addon in metaAddons) {
-            val detail = addonClient.fetchMeta(addon, item.type.stremioType, lookupId)
-            if (detail != null) {
-                return@coroutineScope detail.copy(
-                    item = detail.item.copy(
-                        posterUrl = detail.item.posterUrl ?: item.posterUrl,
-                        backdropUrl = detail.item.backdropUrl ?: item.backdropUrl
+        if (resolved == null) {
+            val metaAddons = addons.filter { it.enabled && it.manifest.supportsResource("meta") }
+            for (addon in metaAddons) {
+                val detail = addonClient.fetchMeta(addon, item.type.stremioType, lookupId)
+                if (detail != null) {
+                    resolved = detail.copy(
+                        item = detail.item.copy(
+                            posterUrl = detail.item.posterUrl ?: item.posterUrl,
+                            backdropUrl = detail.item.backdropUrl ?: item.backdropUrl
+                        )
                     )
-                )
+                    break
+                }
             }
         }
 
-        MediaDetail(item = item)
+        val finalDetail = resolved ?: MediaDetail(item = item)
+        val liveRating = ImdbRatings.rating(finalDetail.item, key)
+        if (liveRating != null && (finalDetail.item.rating ?: 0.0) <= 0.0) {
+            finalDetail.copy(item = finalDetail.item.copy(rating = liveRating))
+        } else {
+            finalDetail
+        }
     }
 
     suspend fun fetchStreams(
+        item: MediaItem,
         mediaId: String,
         type: MediaType,
         season: Int? = null,
         episode: Int? = null,
         addons: List<InstalledAddon>,
-        preferredQuality: String = "1080p",
-        autoSortByQuality: Boolean = true
+        settings: AppSettings,
+        streamLang: StreamLang = StreamLang.of(settings.preferredStreamLangCode)
     ): Pair<List<StreamSource>, List<SubtitleTrack>> = coroutineScope {
+        val cleanId = mediaId.substringBefore(":")
         val streamId = if (type == MediaType.SERIES && season != null && episode != null) {
-            val base = mediaId.substringBefore(":")
-            "$base:$season:$episode"
+            "$cleanId:$season:$episode"
         } else {
             mediaId
         }
 
+        if (item.isFree || mediaId.startsWith("archive:")) {
+            val freeStream = Archive.streamFor(mediaId)
+            return@coroutineScope listOfNotNull(freeStream) to emptyList()
+        }
+
+        val effectiveKey = effectiveTmdbKey(settings)
+        val yearInt = item.year?.take(4)?.toIntOrNull()
+        val csQuery = CsQuery(
+            name = item.title,
+            year = yearInt,
+            kind = if (type == MediaType.SERIES) "series" else "movie",
+            season = season ?: 1,
+            episode = episode ?: 1
+        )
+
         val streamAddons = addons.filter { it.enabled && it.manifest.supportsResource("stream") }
         val subtitleAddons = addons.filter { it.enabled && it.manifest.supportsResource("subtitles") }
 
-        val streamJobs = streamAddons.map { addon ->
-            async { addonClient.fetchStreams(addon, type.stremioType, streamId) }
-        }
-        val subtitleJobs = subtitleAddons.map { addon ->
-            async { addonClient.fetchSubtitles(addon, type.stremioType, streamId) }
-        }
-
-        val streams = streamJobs.awaitAll().flatten().toMutableList()
-        val subtitles = subtitleJobs.awaitAll().flatten()
-
-        demoStreamFor(mediaId)?.let { streams.add(it) }
-
-        val deduped = streams.distinctBy { it.url }
-        val finalStreams = if (autoSortByQuality) {
-            deduped.sortedByDescending { stream ->
-                when {
-                    stream.quality.equals(preferredQuality, ignoreCase = true) -> 100
-                    stream.quality == "4K" -> 80
-                    stream.quality == "1080p" -> 60
-                    stream.quality == "720p" -> 40
-                    else -> 20
+        val stremioJob = async {
+            streamAddons.map { addon ->
+                async {
+                    val t0 = SystemClock.elapsedRealtime()
+                    val list = addonClient.fetchStreams(addon, type.stremioType, streamId)
+                    val ms = SystemClock.elapsedRealtime() - t0
+                    SourceHealth.recordFetch(
+                        addon.manifest.name,
+                        if (list.isNotEmpty()) SourceHealth.Fetch.OK else SourceHealth.Fetch.EMPTY,
+                        ms
+                    )
+                    list
                 }
+            }.awaitAll().flatten()
+        }
+
+        val csJob = async {
+            runCatching {
+                CsResolver.streams(csHost, csQuery).toList().flatten()
+            }.getOrDefault(emptyList())
+        }
+
+        val nuvioJob = async {
+            runCatching {
+                NuvioResolver.streams(appContext, nuvioHost, effectiveKey, mediaId, item.tmdbId, csQuery)
+                    .toList().flatten()
+            }.getOrDefault(emptyList())
+        }
+
+        val subtitleJob = async {
+            subtitleAddons.map { addon ->
+                async { addonClient.fetchSubtitles(addon, type.stremioType, streamId) }
+            }.awaitAll().flatten()
+        }
+
+        val combinedStreams = mutableListOf<StreamSource>()
+        combinedStreams += stremioJob.await()
+        combinedStreams += csJob.await()
+        combinedStreams += nuvioJob.await()
+        demoStreamFor(mediaId)?.let { combinedStreams.add(it) }
+
+        val deduped = combinedStreams
+            .distinctBy { it.url }
+            .filter { settings.allowTorrentStreams || (!it.isTorrent && !it.url.startsWith("magnet:", true)) }
+            .let { list ->
+                if (streamLang == StreamLang.ANY) list
+                else list.filter { streamLang.matches(it, item.title) }.ifEmpty { list }
             }
+
+        val ranked = if (settings.autoSortStreamsByQuality) {
+            StreamRank.rank(deduped, RankOpts(maxQuality = settings.maxStreamQualityCap, allowTorrent = settings.allowTorrentStreams))
         } else {
             deduped
         }
 
-        finalStreams to subtitles.distinctBy { it.url }
+        val embeddedSubs = ranked.flatMap { it.subtitles }
+        val allSubs = (embeddedSubs + subtitleJob.await()).distinctBy { it.url }
+
+        ranked to allSubs
     }
 
+    suspend fun resolveBestStream(ranked: List<StreamSource>): StreamSource? {
+        val candidates = ranked.filter { !it.isExternal }
+        for (candidate in candidates.take(6)) {
+            if (candidate.isTorrent || candidate.url.startsWith("magnet:", true)) {
+                return candidate
+            }
+            if (StreamProbe.ok(candidate)) {
+                return candidate
+            }
+        }
+        return candidates.firstOrNull()
+    }
+
+    suspend fun searchOpenSubtitles(
+        item: MediaItem,
+        season: Int?,
+        episode: Int?,
+        settings: AppSettings
+    ): List<OsSubtitle> = softCall {
+        val imdb = item.imdbId?.takeIf { it.startsWith("tt") } ?: item.id.takeIf { it.startsWith("tt") }?.substringBefore(':')
+        val langs = settings.openSubtitlesLanguages
+            .split(',')
+            .map { it.trim().lowercase() }
+            .filter { it.isNotBlank() }
+            .ifEmpty { listOf("en") }
+        OpenSubtitles.search(
+            OsQuery(
+                imdbId = imdb,
+                title = item.title,
+                year = item.year?.take(4)?.toIntOrNull(),
+                season = season,
+                episode = episode,
+                isEpisode = item.type == MediaType.SERIES && episode != null
+            ),
+            languages = langs,
+            includeHearingImpaired = settings.openSubtitlesIncludeHi
+        )
+    }.orEmpty()
+
+    suspend fun downloadOpenSubtitle(sub: OsSubtitle): Result<SubtitleTrack> = runCatching {
+        OpenSubtitles.download(sub)
+    }
+
+    suspend fun loadSkipSegments(
+        imdbId: String?,
+        tmdbId: Int?,
+        season: Int?,
+        episode: Int?,
+        durationMs: Long
+    ): List<SkipSegment> = SkipTimes.forSeriesPlayback(imdbId, tmdbId, season, episode, durationMs)
+
+    suspend fun resolveYoutubeTrailer(urlOrId: String): YouTubeTrailer.Source? =
+        YouTubeTrailer.resolve(urlOrId)
+
+    suspend fun loadLanguageDiscoveryRow(lang: DiscoveryFeeds.LangFeed, settings: AppSettings): CatalogRow =
+        DiscoveryFeeds.loadLanguageCatalog(lang, effectiveTmdbKey(settings), settings.includeAdultContent)
+
+    suspend fun loadGenreDiscoveryRow(genre: DiscoveryFeeds.GenreFeed, settings: AppSettings): CatalogRow =
+        DiscoveryFeeds.loadGenreCatalog(genre, effectiveTmdbKey(settings), settings.includeAdultContent)
+
+    // Stremio, CloudStream, Nuvio Repo & Plugin Management
     suspend fun installAddon(manifestUrl: String): Result<InstalledAddon> {
         val normalized = StremioAddonClient.normalizeManifestUrl(manifestUrl)
         return addonClient.fetchManifest(normalized).map { manifest: StremioManifest ->
@@ -197,8 +378,39 @@ class MediaRepository(
         }
     }
 
+    suspend fun resolveCsRepo(input: String): Result<InstalledCsRepo> = runCatching {
+        CloudstreamRepos.resolve(input)
+    }
+
+    suspend fun listCsPlugins(repo: InstalledCsRepo): List<CsPluginInfo> =
+        softCall { CloudstreamRepos.plugins(repo) }.orEmpty()
+
+    suspend fun installCsPlugin(plugin: CsPluginInfo, repoUrl: String): Result<Int> = runCatching {
+        csHost.install(plugin, repoUrl)
+    }
+
+    fun uninstallCsPlugin(plugin: CsPluginInfo, repoUrl: String) = csHost.uninstall(plugin, repoUrl)
+
+    suspend fun resolveNuvioRepo(input: String): Result<InstalledNuvioRepo> = runCatching {
+        NuvioRepos.resolve(input)
+    }
+
+    suspend fun listNuvioScrapers(repo: InstalledNuvioRepo): List<NuvioScraperInfo> =
+        softCall { NuvioRepos.scrapers(repo) }.orEmpty()
+
+    suspend fun installNuvioScraper(scraper: NuvioScraperInfo, repoUrl: String): Result<Unit> = runCatching {
+        nuvioHost.install(scraper, repoUrl)
+    }
+
+    fun uninstallNuvioScraper(scraper: NuvioScraperInfo, repoUrl: String) = nuvioHost.uninstall(scraper, repoUrl)
+
     suspend fun loadPersonDetail(apiKey: String, personId: Int): PersonDetail? {
-        return tmdbClient.fetchPersonDetail(apiKey, personId)
+        return tmdbClient.fetchPersonDetail(apiKey.ifBlank { Http.DEFAULT_TMDB_KEY }, personId)
+    }
+
+    private fun enrichCachedRatings(items: List<MediaItem>): List<MediaItem> = items.map { item ->
+        val cached = ImdbRatings.cached(item)
+        if (cached != null && (item.rating ?: 0.0) <= 0.0) item.copy(rating = cached) else item
     }
 
     private fun filterItems(items: List<MediaItem>, kidsOnly: Boolean): List<MediaItem> {
@@ -251,21 +463,24 @@ class MediaRepository(
             url = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
             addonName = "Built-in Demo",
             quality = "1080p",
-            description = "Direct MP4 stream (Creative Commons)"
+            description = "Direct MP4 stream (Creative Commons)",
+            qualityInt = 1080
         )
         "demo:sintel" -> StreamSource(
             title = "Sintel • HLS Adaptive Stream (Open Movie)",
             url = "https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8",
             addonName = "Built-in Demo",
             quality = "1080p",
-            description = "HLS .m3u8 adaptive stream with multi-audio/subtitles"
+            description = "HLS .m3u8 adaptive stream with multi-audio/subtitles",
+            qualityInt = 1080
         )
         "demo:tears_of_steel" -> StreamSource(
             title = "Tears of Steel • 1080p MP4 (Open Movie)",
             url = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
             addonName = "Built-in Demo",
             quality = "1080p",
-            description = "Direct MP4 stream (Creative Commons)"
+            description = "Direct MP4 stream (Creative Commons)",
+            qualityInt = 1080
         )
         else -> null
     }

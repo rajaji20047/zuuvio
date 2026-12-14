@@ -107,10 +107,16 @@ import com.zuuvio.app.data.remote.TraktDeviceCodeResponse
 import com.zuuvio.app.model.AccentPreset
 import com.zuuvio.app.model.AppSettings
 import com.zuuvio.app.model.AspectMode
+import com.zuuvio.app.data.reikai.CrashGuard
+import com.zuuvio.app.data.reikai.ExternalPlayer
+import com.zuuvio.app.data.reikai.OpenSubtitles
+import com.zuuvio.app.data.reikai.StreamLang
+import com.zuuvio.app.data.reikai.ZuuvioLayout
 import com.zuuvio.app.model.BufferPreset
 import com.zuuvio.app.model.CardStyle
 import com.zuuvio.app.model.CatalogRowConfig
 import com.zuuvio.app.model.HeroStyle
+import com.zuuvio.app.model.LayoutMode
 import com.zuuvio.app.model.RowPlacement
 import com.zuuvio.app.model.SubtitleColorPreset
 import com.zuuvio.app.model.UserProfile
@@ -184,7 +190,8 @@ fun SettingsScreen(
     onSetCatalogPlacement: (String, RowPlacement) -> Unit = { _, _ -> },
     onRenameCatalog: (String, String) -> Unit = { _, _ -> },
     onMoveCatalog: (String, Int) -> Unit = { _, _ -> },
-    onResetCatalogs: () -> Unit = {}
+    onResetCatalogs: () -> Unit = {},
+    onResetSourceHealth: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -646,6 +653,34 @@ fun SettingsScreen(
                             }
                         }
                     }
+
+                    item {
+                        SettingsSectionBlock("DEVICE LAYOUT & MINI PLAYER") {
+                            NuvioSettingsGroup {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    val hint = ZuuvioLayout.detected?.let { "Detected: ${it.label}" } ?: "Detected: Phone / Tablet"
+                                    Text("Layout Mode ($hint)", style = MaterialTheme.typography.bodyMedium, color = NuvioTextPrimary)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        LayoutMode.entries.forEach { mode ->
+                                            FilterChip(
+                                                selected = settings.layoutMode == mode,
+                                                onClick = { onSaveSettings(settings.copy(layoutMode = mode)) },
+                                                shape = CircleShape,
+                                                label = { Text(mode.label) }
+                                            )
+                                        }
+                                    }
+                                }
+                                NuvioSettingsDivider()
+                                NuvioToggleRow(
+                                    title = "Floating Mini-Player",
+                                    subtitle = "Minimize video cleanly while browsing Zuuvio",
+                                    checked = settings.useMiniPlayer,
+                                    onCheckedChange = { onSaveSettings(settings.copy(useMiniPlayer = it)) }
+                                )
+                            }
+                        }
+                    }
                 }
 
                 SettingsPage.CATALOG_MANAGEMENT -> {
@@ -840,6 +875,20 @@ fun SettingsScreen(
                                 checked = settings.showDemoFallback,
                                 onCheckedChange = { onSaveSettings(settings.copy(showDemoFallback = it)) }
                             )
+                            NuvioSettingsDivider()
+                            NuvioToggleRow(
+                                title = "Free Public-Domain Films (Archive)",
+                                subtitle = "Show classic public-domain movies from Internet Archive",
+                                checked = settings.showArchiveFreeFilms,
+                                onCheckedChange = { onSaveSettings(settings.copy(showArchiveFreeFilms = it)) }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioToggleRow(
+                                title = "Include 18+ Adult Content",
+                                subtitle = "Allow mature titles in TMDB discovery & search",
+                                checked = settings.includeAdultContent,
+                                onCheckedChange = { onSaveSettings(settings.copy(includeAdultContent = it)) }
+                            )
                         }
                     }
                 }
@@ -930,6 +979,13 @@ fun SettingsScreen(
                                 onCheckedChange = { onSaveSettings(settings.copy(useExternalPlayer = it)) }
                             )
                             NuvioSettingsDivider()
+                            NuvioToggleRow(
+                                title = "Haptic Feedback",
+                                subtitle = "Crisp tactile feedback on player & UI controls",
+                                checked = settings.enableHaptics,
+                                onCheckedChange = { onSaveSettings(settings.copy(enableHaptics = it)) }
+                            )
+                            NuvioSettingsDivider()
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Seek Interval", style = MaterialTheme.typography.bodyMedium, color = NuvioTextPrimary)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -972,6 +1028,27 @@ fun SettingsScreen(
                 SettingsPage.PLAYBACK_STREAM_SELECTION -> {
                     item {
                         NuvioSettingsGroup {
+                            NuvioToggleRow(
+                                title = "Auto-Resolve Best Stream",
+                                subtitle = "Automatically probe top-ranked links and start playback on Play",
+                                checked = settings.autoResolveBestStream,
+                                onCheckedChange = { onSaveSettings(settings.copy(autoResolveBestStream = it)) }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioToggleRow(
+                                title = "Allow Torrent Streaming (P2P)",
+                                subtitle = "Stream magnet & infoHash results directly with seeking",
+                                checked = settings.allowTorrentStreams,
+                                onCheckedChange = { onSaveSettings(settings.copy(allowTorrentStreams = it)) }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioToggleRow(
+                                title = "Smart Auto-Failover",
+                                subtitle = "Switch to the next working backup stream automatically if playback fails",
+                                checked = settings.autoFailoverStream,
+                                onCheckedChange = { onSaveSettings(settings.copy(autoFailoverStream = it)) }
+                            )
+                            NuvioSettingsDivider()
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Preferred Quality", style = MaterialTheme.typography.bodyMedium, color = NuvioTextPrimary)
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -984,13 +1061,42 @@ fun SettingsScreen(
                                         )
                                     }
                                 }
+                                Text("Maximum Resolution Cap", style = MaterialTheme.typography.bodyMedium, color = NuvioTextPrimary)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf(0 to "Best", 2160 to "4K", 1080 to "1080p", 720 to "720p", 480 to "480p").forEach { (cap, label) ->
+                                        FilterChip(
+                                            selected = settings.maxStreamQualityCap == cap,
+                                            onClick = { onSaveSettings(settings.copy(maxStreamQualityCap = cap)) },
+                                            shape = CircleShape,
+                                            label = { Text(label) }
+                                        )
+                                    }
+                                }
+                                Text("Default Stream Language Filter", style = MaterialTheme.typography.bodyMedium, color = NuvioTextPrimary)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf(StreamLang.ANY, StreamLang.ENGLISH, StreamLang.HINDI, StreamLang.TAMIL, StreamLang.TELUGU, StreamLang.KOREAN, StreamLang.SPANISH).forEach { l ->
+                                        FilterChip(
+                                            selected = settings.preferredStreamLangCode.equals(l.code, true),
+                                            onClick = { onSaveSettings(settings.copy(preferredStreamLangCode = l.code)) },
+                                            shape = CircleShape,
+                                            label = { Text(l.label) }
+                                        )
+                                    }
+                                }
                             }
                             NuvioSettingsDivider()
                             NuvioToggleRow(
-                                title = "Auto-Sort Streams by Quality",
-                                subtitle = "Prioritize your preferred resolution at the top",
+                                title = "Auto-Sort Streams by Rank",
+                                subtitle = "Score streams by codec hardware support, speed, seeders & source health",
                                 checked = settings.autoSortStreamsByQuality,
                                 onCheckedChange = { onSaveSettings(settings.copy(autoSortStreamsByQuality = it)) }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioNavigationRow(
+                                title = "Reset Source Health Memory",
+                                description = "Clear slow/failed source penalties so every addon is retried cleanly",
+                                icon = Icons.Rounded.RestartAlt,
+                                onClick = onResetSourceHealth
                             )
                         }
                     }
@@ -1156,6 +1262,39 @@ fun SettingsScreen(
                                     OutlinedButton(onClick = { onSaveSettings(settings.copy(subtitleDelayMs = settings.subtitleDelayMs + 500L)) }) { Text("+0.5s") }
                                 }
                             }
+                            NuvioSettingsDivider()
+                            NuvioToggleRow(
+                                title = "OpenSubtitles Online Search",
+                                subtitle = "Search & download subtitles in-player (no account needed)",
+                                checked = settings.enableOpenSubtitles,
+                                onCheckedChange = { onSaveSettings(settings.copy(enableOpenSubtitles = it)) }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioToggleRow(
+                                title = "Include Hearing Impaired (HI)",
+                                subtitle = "Show HI / SDH results when searching OpenSubtitles",
+                                checked = settings.openSubtitlesIncludeHi,
+                                onCheckedChange = { onSaveSettings(settings.copy(openSubtitlesIncludeHi = it)) }
+                            )
+                            NuvioSettingsDivider()
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("OpenSubtitles Search Languages", style = MaterialTheme.typography.bodyMedium, color = NuvioTextPrimary)
+                                val currentOsLangs = settings.openSubtitlesLanguages.split(',').map { it.trim().lowercase() }.filter { it.isNotBlank() }.toSet()
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OpenSubtitles.commonLanguages.take(12).forEach { code ->
+                                        val selected = code in currentOsLangs
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = {
+                                                val next = if (selected) (currentOsLangs - code).ifEmpty { setOf("en") } else currentOsLangs + code
+                                                onSaveSettings(settings.copy(openSubtitlesLanguages = next.joinToString(",")))
+                                            },
+                                            shape = CircleShape,
+                                            label = { Text(OpenSubtitles.languageName(code), fontSize = 11.sp) }
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1300,10 +1439,47 @@ fun SettingsScreen(
                         NuvioSettingsGroup {
                             NuvioToggleRow(
                                 title = "External Player Default",
-                                subtitle = "Route streams to VLC / MX Player",
+                                subtitle = "Route streams to VLC / MX Player / mpv",
                                 checked = settings.useExternalPlayer,
                                 onCheckedChange = { onSaveSettings(settings.copy(useExternalPlayer = it)) }
                             )
+                            val externalApps = remember(context) { ExternalPlayer.installed(context) }
+                            if (externalApps.isNotEmpty()) {
+                                NuvioSettingsDivider()
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Preferred External Player App", style = MaterialTheme.typography.bodyMedium, color = NuvioTextPrimary)
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        FilterChip(
+                                            selected = settings.externalPlayerPackage.isBlank(),
+                                            onClick = { onSaveSettings(settings.copy(externalPlayerPackage = "")) },
+                                            shape = CircleShape,
+                                            label = { Text("Ask Every Time") }
+                                        )
+                                        externalApps.forEach { app ->
+                                            FilterChip(
+                                                selected = settings.externalPlayerPackage == app.packageName,
+                                                onClick = { onSaveSettings(settings.copy(externalPlayerPackage = app.packageName)) },
+                                                shape = CircleShape,
+                                                label = { Text(app.label) }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            CrashGuard.lastError?.let { errLog ->
+                                NuvioSettingsDivider()
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("Last CrashGuard Recovery", style = MaterialTheme.typography.bodyMedium, color = NuvioTextPrimary)
+                                    Text(
+                                        text = errLog.take(300),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = NuvioTextSecondary
+                                    )
+                                    TextButton(onClick = { CrashGuard.clearLastError() }) {
+                                        Text("Clear Log")
+                                    }
+                                }
+                            }
                             NuvioSettingsDivider()
                             NuvioNavigationRow(
                                 title = "LAN Cleartext HTTP Support",
@@ -1342,12 +1518,12 @@ fun SettingsScreen(
                                     )
                                     Column {
                                         Text("Zuuvio", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                        Text("Version 1.0.0 • com.zuuvio.app", style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
+                                        Text("Version 1.1.0 • com.zuuvio.app", style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
                                     }
                                 }
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = "Zuuvio is a Nuvio-inspired open media aggregator built with Kotlin, Jetpack Compose, and AndroidX Media3. It does not host or distribute media content; users connect their own metadata keys and Stremio-compatible HTTP addons.",
+                                    text = "Zuuvio combines a Nuvio-inspired interface with multi-source playback (Stremio HTTP addons, CloudStream .cs3 plugins, Nuvio JS scrapers in QuickJS, P2P Torrent streaming, Internet Archive public-domain films, OpenSubtitles REST API, and TheIntroDB skip segments). It does not host or distribute media content.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = NuvioTextSecondary
                                 )

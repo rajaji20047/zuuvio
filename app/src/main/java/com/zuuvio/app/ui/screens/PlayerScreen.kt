@@ -65,6 +65,7 @@ import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Forward30
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Pause
@@ -72,6 +73,7 @@ import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Replay30
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
@@ -123,11 +125,13 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -135,10 +139,19 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import com.zuuvio.app.cs.TorrentState
+import com.zuuvio.app.cs.TorrentStreamer
+import com.zuuvio.app.data.reikai.ExternalPlayer
+import com.zuuvio.app.data.reikai.Haptic
+import com.zuuvio.app.data.reikai.OsSubtitle
+import com.zuuvio.app.data.reikai.PlaybackNet
+import com.zuuvio.app.data.reikai.ZuuvioHaptics
 import com.zuuvio.app.model.AppSettings
 import com.zuuvio.app.model.AspectMode
 import com.zuuvio.app.model.Episode
+import com.zuuvio.app.model.SkipKind
 import com.zuuvio.app.model.StreamSource
+import com.zuuvio.app.model.SubtitleTrack
 import com.zuuvio.app.ui.theme.NuvioSecondary
 import com.zuuvio.app.ui.theme.NuvioSurface
 import com.zuuvio.app.ui.theme.NuvioSurfaceElevated
@@ -172,7 +185,154 @@ fun PlayerScreen(
     onSaveProgress: (positionMs: Long, durationMs: Long) -> Unit,
     onSwitchStream: (StreamSource) -> Unit,
     onSelectEpisode: (Episode) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onMinimize: () -> Unit = {},
+    onFailoverStream: (positionMs: Long) -> StreamSource? = { null },
+    onStreamHealthy: (addonName: String) -> Unit = {},
+    openSubResults: List<OsSubtitle> = emptyList(),
+    isSearchingOpenSubs: Boolean = false,
+    onSearchOpenSubs: () -> Unit = {},
+    onApplyOpenSub: (OsSubtitle, (SubtitleTrack) -> Unit) -> Unit = { _, _ -> }
+) {
+    val context = LocalContext.current
+    val isMagnet = session.isTorrent || session.streamUrl.startsWith("magnet:", ignoreCase = true)
+    var resolvedPlayableUrl by remember(session.streamUrl) {
+        mutableStateOf(if (isMagnet) null else session.streamUrl)
+    }
+    var torrentState by remember(session.streamUrl) { mutableStateOf<TorrentState?>(null) }
+    var torrentError by remember(session.streamUrl) { mutableStateOf<String?>(null) }
+
+    if (isMagnet) {
+        LaunchedEffect(session.streamUrl) {
+            torrentError = null
+            runCatching {
+                TorrentStreamer.start(context, session.streamUrl, session.fileIdx) { st ->
+                    torrentState = st
+                }
+            }.onSuccess { localUrl ->
+                resolvedPlayableUrl = localUrl
+            }.onFailure { err ->
+                torrentError = err.message ?: "Could not start torrent"
+            }
+        }
+    }
+
+    DisposableEffect(session.streamUrl) {
+        onDispose {
+            if (isMagnet) TorrentStreamer.stop()
+        }
+    }
+
+    val readyUrl = resolvedPlayableUrl
+    if (readyUrl == null) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black),
+            contentAlignment = Alignment.Center
+        ) {
+            LiquidGlassIconButton(
+                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "Back",
+                onClick = {
+                    TorrentStreamer.stop()
+                    onBack()
+                },
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(20.dp)
+            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(32.dp)
+            ) {
+                if (torrentError != null) {
+                    Text(
+                        text = "Torrent Error",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = torrentError!!,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = NuvioTextSecondary
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(onClick = {
+                            if (settings.autoFailoverStream) {
+                                val next = onFailoverStream(session.startPositionMs)
+                                if (next == null) onBack()
+                            } else onBack()
+                        }) {
+                            Text(if (settings.autoFailoverStream) "Try Backup Stream" else "Go Back")
+                        }
+                    }
+                } else {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    val st = torrentState
+                    val statusLine = when (st?.stage) {
+                        "buffering" -> {
+                            val pct = (st.progress * 100).roundToInt().coerceIn(0, 100)
+                            val kbps = (st.speedBps / 1024L).coerceAtLeast(0L)
+                            "Buffering torrent ($pct%) • ${st.peers} peers • ${kbps} KB/s"
+                        }
+                        else -> "Finding torrent peers..."
+                    }
+                    Text(
+                        text = session.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = statusLine,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = NuvioTextSecondary
+                    )
+                }
+            }
+        }
+        return
+    }
+
+    PlayerContent(
+        playableUrl = readyUrl,
+        session = session,
+        settings = settings,
+        onSaveProgress = onSaveProgress,
+        onSwitchStream = onSwitchStream,
+        onSelectEpisode = onSelectEpisode,
+        onBack = onBack,
+        onMinimize = onMinimize,
+        onFailoverStream = onFailoverStream,
+        onStreamHealthy = onStreamHealthy,
+        openSubResults = openSubResults,
+        isSearchingOpenSubs = isSearchingOpenSubs,
+        onSearchOpenSubs = onSearchOpenSubs,
+        onApplyOpenSub = onApplyOpenSub
+    )
+}
+
+@kotlin.OptIn(ExperimentalLayoutApi::class)
+@OptIn(UnstableApi::class)
+@Composable
+private fun PlayerContent(
+    playableUrl: String,
+    session: PlaybackSession,
+    settings: AppSettings,
+    onSaveProgress: (positionMs: Long, durationMs: Long) -> Unit,
+    onSwitchStream: (StreamSource) -> Unit,
+    onSelectEpisode: (Episode) -> Unit,
+    onBack: () -> Unit,
+    onMinimize: () -> Unit,
+    onFailoverStream: (positionMs: Long) -> StreamSource?,
+    onStreamHealthy: (addonName: String) -> Unit,
+    openSubResults: List<OsSubtitle>,
+    isSearchingOpenSubs: Boolean,
+    onSearchOpenSubs: () -> Unit,
+    onApplyOpenSub: (OsSubtitle, (SubtitleTrack) -> Unit) -> Unit
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -205,6 +365,7 @@ fun PlayerScreen(
     var brightnessHud by remember { mutableFloatStateOf(-1f) }
     var volumeHud by remember { mutableFloatStateOf(-1f) }
     var codecSummary by remember { mutableStateOf("Loading stream info...") }
+    var failoverBanner by remember { mutableStateOf<String?>(null) }
     var currentTracks by remember { mutableStateOf(Tracks.EMPTY) }
     var panelSeason by remember(session.season) { mutableIntStateOf(session.season ?: 1) }
 
@@ -228,14 +389,14 @@ fun PlayerScreen(
             ?: session.episodesBySeason[s + 1]?.firstOrNull()
     }
 
-    val exoPlayer = remember(session.streamUrl, settings.hardwareAcceleration) {
-        val httpFactory = DefaultHttpDataSource.Factory()
-            .setAllowCrossProtocolRedirects(true)
+    val exoPlayer = remember(playableUrl, settings.hardwareAcceleration, session.subtitles) {
+        val okhttpFactory = OkHttpDataSource.Factory(PlaybackNet.client)
             .apply {
                 if (session.headers.isNotEmpty()) {
                     setDefaultRequestProperties(session.headers)
                 }
             }
+        val dataSourceFactory = DefaultDataSource.Factory(context, okhttpFactory)
 
         val renderersFactory = DefaultRenderersFactory(context).apply {
             setExtensionRendererMode(
@@ -246,7 +407,7 @@ fun PlayerScreen(
         }
 
         val mediaSourceFactory = DefaultMediaSourceFactory(context)
-            .setDataSourceFactory(httpFactory)
+            .setDataSourceFactory(dataSourceFactory)
 
         val subtitleConfigs = session.subtitles.mapIndexed { index, sub ->
             val mime = if (sub.url.contains(".vtt", ignoreCase = true)) {
@@ -263,7 +424,7 @@ fun PlayerScreen(
         }
 
         val mediaItem = MediaItem.Builder()
-            .setUri(session.streamUrl)
+            .setUri(playableUrl)
             .setSubtitleConfigurations(subtitleConfigs)
             .build()
 
@@ -344,6 +505,20 @@ fun PlayerScreen(
                     onSelectEpisode(nextEpisode)
                 }
             }
+
+            override fun onPlayerError(error: PlaybackException) {
+                if (settings.autoFailoverStream) {
+                    val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                    val switched = onFailoverStream(pos)
+                    failoverBanner = if (switched != null) {
+                        "Switched to backup: ${switched.title.ifBlank { switched.addonName }}"
+                    } else {
+                        "Playback failed (${error.errorCodeName})"
+                    }
+                } else {
+                    failoverBanner = "Playback error (${error.errorCodeName})"
+                }
+            }
         }
         exoPlayer.addListener(listener)
 
@@ -393,6 +568,18 @@ fun PlayerScreen(
         if (volumeHud >= 0f) {
             delay(1100L)
             volumeHud = -1f
+        }
+    }
+    LaunchedEffect(failoverBanner) {
+        if (failoverBanner != null) {
+            delay(3500L)
+            failoverBanner = null
+        }
+    }
+    LaunchedEffect(playableUrl, isPlaying) {
+        if (isPlaying && session.addonName.isNotBlank()) {
+            delay(12_000L)
+            onStreamHealthy(session.addonName)
         }
     }
 
@@ -549,11 +736,54 @@ fun PlayerScreen(
             )
         }
 
-        // Skip Intro Overlay
+        // Failover / Status HUD
+        failoverBanner?.let { msg ->
+            Surface(
+                color = Color.Black.copy(alpha = 0.78f),
+                shape = CircleShape,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 74.dp)
+                    .border(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f), CircleShape)
+            ) {
+                Text(
+                    text = msg,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                )
+            }
+        }
+
+        // Real SkipTimes Intro / Recap / Outro Overlay (TheIntroDB + IntroDB), with fallback intro heuristic
+        val activeSkip = session.skipSegments.firstOrNull { seg ->
+            currentPosMs in seg.startMs..(seg.endMs - 1_500L)
+        }
         val introEndMs = settings.introEndSeconds.coerceIn(30, 180) * 1000L
-        if (!isLocked && settings.autoSkipIntro && currentPosMs in 5_000L..introEndMs && durationMs > introEndMs + 30_000L) {
+        if (!isLocked && activeSkip != null) {
             Button(
-                onClick = { exoPlayer.seekTo(introEndMs) },
+                onClick = {
+                    ZuuvioHaptics.perform(view, Haptic.CLICK)
+                    val target = if (durationMs > 0L) minOf(activeSkip.endMs, durationMs) else activeSkip.endMs
+                    exoPlayer.seekTo(target)
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = Color.Black.copy(alpha = 0.78f)),
+                shape = CircleShape,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 24.dp, bottom = if (showControls) 128.dp else 28.dp)
+                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.75f), CircleShape)
+            ) {
+                Icon(Icons.Rounded.FastForward, contentDescription = null, tint = Color.White)
+                Spacer(Modifier.width(6.dp))
+                Text(activeSkip.kind.label, color = Color.White, fontWeight = FontWeight.SemiBold)
+            }
+        } else if (!isLocked && session.skipSegments.isEmpty() && settings.autoSkipIntro && currentPosMs in 5_000L..introEndMs && durationMs > introEndMs + 30_000L) {
+            Button(
+                onClick = {
+                    ZuuvioHaptics.perform(view, Haptic.CLICK)
+                    exoPlayer.seekTo(introEndMs)
+                },
                 colors = ButtonDefaults.buttonColors(containerColor = Color.Black.copy(alpha = 0.75f)),
                 shape = CircleShape,
                 modifier = Modifier
@@ -700,6 +930,18 @@ fun PlayerScreen(
                             }
                         )
 
+                        if (settings.useMiniPlayer) {
+                            LiquidGlassIconButton(
+                                icon = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = "Minimize to Mini-Player",
+                                onClick = {
+                                    ZuuvioHaptics.perform(view, Haptic.TICK)
+                                    onSaveProgress(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
+                                    onMinimize()
+                                }
+                            )
+                        }
+
                         if (settings.enablePip && activity != null) {
                             LiquidGlassIconButton(
                                 icon = Icons.Rounded.PictureInPictureAlt,
@@ -723,11 +965,17 @@ fun PlayerScreen(
                             icon = Icons.AutoMirrored.Rounded.OpenInNew,
                             contentDescription = "External Player",
                             onClick = {
+                                ZuuvioHaptics.perform(view, Haptic.CLICK)
                                 exoPlayer.pause()
-                                val intent = Intent(Intent.ACTION_VIEW).apply {
-                                    setDataAndType(Uri.parse(session.streamUrl), "video/*")
-                                }
-                                context.startActivity(Intent.createChooser(intent, "Open in External Player"))
+                                ExternalPlayer.open(
+                                    context,
+                                    playableUrl,
+                                    session.title,
+                                    session.headers,
+                                    session.subtitles,
+                                    exoPlayer.currentPosition.coerceAtLeast(0L),
+                                    settings.externalPlayerPackage
+                                )
                             }
                         )
                     }
@@ -982,6 +1230,17 @@ fun PlayerScreen(
                             }
                         )
 
+                        if (settings.enableOpenSubtitles) {
+                            OutlinedButton(
+                                onClick = onSearchOpenSubs,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (isSearchingOpenSubs) "Searching OpenSubtitles..." else "Search Online Subtitles")
+                            }
+                        }
+
                         LazyColumn(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -998,6 +1257,28 @@ fun PlayerScreen(
                                         activeSheet = PlayerSheet.NONE
                                     }
                                 )
+                            }
+                            if (openSubResults.isNotEmpty()) {
+                                item {
+                                    Text(
+                                        text = "OpenSubtitles Results",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(top = 6.dp)
+                                    )
+                                }
+                                items(openSubResults.take(25), key = { it.fileId }) { sub ->
+                                    TrackRow(
+                                        label = "${sub.language.uppercase()} • ${sub.title}",
+                                        selected = false,
+                                        onClick = {
+                                            onSaveProgress(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
+                                            onApplyOpenSub(sub) {
+                                                activeSheet = PlayerSheet.NONE
+                                            }
+                                        }
+                                    )
+                                }
                             }
                         }
 

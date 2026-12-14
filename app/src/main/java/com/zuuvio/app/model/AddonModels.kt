@@ -125,8 +125,54 @@ data class StremioStreamDto(
     val description: String? = null,
     val url: String? = null,
     val externalUrl: String? = null,
+    val infoHash: String? = null,
+    val fileIdx: Int? = null,
+    val sources: List<String> = emptyList(),
     val subtitles: List<StremioSubtitleDto> = emptyList(),
     val behaviorHints: StremioBehaviorHints? = null
+)
+
+@Serializable
+data class InstalledCsRepo(
+    val url: String,
+    val name: String,
+    val description: String = "",
+    val pluginLists: List<String> = emptyList()
+)
+
+data class CsPluginInfo(
+    val name: String,
+    val internalName: String,
+    val url: String,
+    val version: Int,
+    val description: String = "",
+    val authors: List<String> = emptyList(),
+    val language: String = "",
+    val types: List<String> = emptyList(),
+    val icon: String? = null,
+    val size: Long = 0L,
+    val working: Boolean = true
+)
+
+@Serializable
+data class InstalledNuvioRepo(
+    val url: String,
+    val name: String,
+    val description: String = ""
+)
+
+data class NuvioScraperInfo(
+    val id: String,
+    val name: String,
+    val description: String = "",
+    val version: String = "0",
+    val author: String = "",
+    val types: List<String> = emptyList(),
+    val url: String,
+    val formats: List<String> = emptyList(),
+    val languages: List<String> = emptyList(),
+    val icon: String? = null,
+    val enabled: Boolean = true
 )
 
 @Serializable
