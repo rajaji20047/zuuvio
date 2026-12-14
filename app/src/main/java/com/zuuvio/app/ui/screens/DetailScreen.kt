@@ -137,7 +137,6 @@ fun DetailScreen(
     var showCollectionDialog by remember { mutableStateOf(false) }
     var overviewExpanded by remember { mutableStateOf(false) }
     var activeTrailerUrl by remember { mutableStateOf<String?>(null) }
-    var selectedAudioLang by remember { mutableStateOf(StreamLang.ANY) }
 
     Box(
         modifier = Modifier
@@ -268,7 +267,7 @@ fun DetailScreen(
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Button(
@@ -286,17 +285,20 @@ fun DetailScreen(
                                     contentColor = Color.Black
                                 ),
                                 shape = CircleShape,
-                                contentPadding = PaddingValues(vertical = 13.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(48.dp)
+                                    .height(44.dp)
                             ) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(6.dp))
+                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(5.dp))
                                 Text(
                                     text = if (item.type == MediaType.SERIES) "Play S${state.selectedSeason}E1" else "Play",
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp
+                                    fontSize = 14.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
 
@@ -586,43 +588,51 @@ fun DetailScreen(
                     }
                 }
 
-                Spacer(Modifier.height(10.dp))
-
-                // Audio language pre-filter pills
-                val origLangCode = detail?.item?.originalLanguage.orEmpty()
-                val langChips = listOf(
-                    StreamLang.ANY, StreamLang.ENGLISH, StreamLang.HINDI,
-                    StreamLang.TAMIL, StreamLang.TELUGU, StreamLang.MALAYALAM,
-                    StreamLang.KANNADA, StreamLang.KOREAN, StreamLang.SPANISH, StreamLang.FRENCH
-                ).sortedBy { l ->
-                    if (l != StreamLang.ANY && origLangCode.isNotBlank() && origLangCode.startsWith(l.code, true)) 0
-                    else if (l == StreamLang.ANY) 1
-                    else 2
+                val groupedByAddon = remember(state.streams) {
+                    state.streams.groupBy { it.addonName.ifBlank { "Source" } }
                 }
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(bottom = 10.dp)
-                ) {
-                    items(langChips.size) { i ->
-                        val l = langChips[i]
-                        val isOrig = l != StreamLang.ANY && origLangCode.isNotBlank() && origLangCode.startsWith(l.code, true)
-                        FilterChip(
-                            selected = selectedAudioLang == l,
-                            onClick = {
-                                selectedAudioLang = l
-                                val s = state.streamTargetSeason
-                                val e = state.streamTargetEpisode
-                                if (s != null && e != null) {
-                                    onFetchEpisodeStreamsWithLang(s, e, state.streamTargetEpisodeTitle.orEmpty(), l)
-                                } else {
-                                    onFetchMovieStreamsWithLang(l)
+                var selectedAddonFilter by remember(state.streams) { mutableStateOf<String?>(null) }
+
+                // Addon Filter Chips (All + per-addon counts)
+                if (groupedByAddon.isNotEmpty()) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
+                    ) {
+                        item(key = "all_addons") {
+                            FilterChip(
+                                selected = selectedAddonFilter == null,
+                                onClick = { selectedAddonFilter = null },
+                                shape = CircleShape,
+                                label = {
+                                    Text(
+                                        text = "All (${state.streams.size})",
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
                                 }
-                            },
-                            shape = CircleShape,
-                            label = {
-                                Text(if (isOrig) "${l.label} (Original)" else l.label, fontSize = 11.sp)
+                            )
+                        }
+                        groupedByAddon.forEach { (addonName, list) ->
+                            item(key = "addon_$addonName") {
+                                FilterChip(
+                                    selected = selectedAddonFilter == addonName,
+                                    onClick = {
+                                        selectedAddonFilter = if (selectedAddonFilter == addonName) null else addonName
+                                    },
+                                    shape = CircleShape,
+                                    label = {
+                                        Text(
+                                            text = "$addonName (${list.size})",
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                )
                             }
-                        )
+                        }
                     }
                 }
 
@@ -639,7 +649,7 @@ fun DetailScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                                val statusMsg = state.autoResolveStatus ?: "Searching Stremio, CloudStream & Nuvio JS..."
+                                val statusMsg = state.autoResolveStatus ?: "Searching Stremio, CloudStream & JS scrapers..."
                                 Text(statusMsg, style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
                             }
                         }
@@ -660,7 +670,7 @@ fun DetailScreen(
                                     color = NuvioTextPrimary
                                 )
                                 Text(
-                                    text = "Install Stremio addons, CloudStream (.cs3), or Nuvio JS scrapers in Profile → Sources, or tap 'Direct URL' above.",
+                                    text = "Install Stremio addons, CloudStream (.cs3), or JS scrapers in Profile → Sources, or tap 'Direct URL' above.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = NuvioTextSecondary
                                 )
@@ -668,20 +678,140 @@ fun DetailScreen(
                         }
                     }
                     else -> {
+                        val visibleGroups = remember(groupedByAddon, selectedAddonFilter) {
+                            if (selectedAddonFilter == null) groupedByAddon
+                            else groupedByAddon.filterKeys { it == selectedAddonFilter }
+                        }
                         LazyColumn(
                             modifier = Modifier.height(340.dp),
+                            contentPadding = PaddingValues(bottom = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            items(state.streams) { stream ->
-                                val seeds = StreamRank.seeders(stream)
-                                Surface(
-                                    color = NuvioSurfaceElevated,
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
-                                        .clickable {
-                                            if (stream.isExternal || useExternalPlayer) {
+                            visibleGroups.forEach { (addonName, addonStreams) ->
+                                item(key = "hdr_$addonName") {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 6.dp, bottom = 2.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(3.5.dp)
+                                                    .height(15.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.primary)
+                                            )
+                                            Text(
+                                                text = addonName,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = NuvioTextPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                                            shape = CircleShape
+                                        ) {
+                                            Text(
+                                                text = "${addonStreams.size}",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                items(addonStreams) { stream ->
+                                    val seeds = StreamRank.seeders(stream)
+                                    Surface(
+                                        color = NuvioSurfaceElevated,
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                                            .clickable {
+                                                if (stream.isExternal || useExternalPlayer) {
+                                                    ExternalPlayer.open(
+                                                        context,
+                                                        stream.url,
+                                                        detail?.item?.title ?: stream.title,
+                                                        stream.headers,
+                                                        stream.subtitles,
+                                                        0L
+                                                    )
+                                                } else {
+                                                    showStreamsSheet = false
+                                                    onPlayStream(stream)
+                                                }
+                                            }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(12.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Surface(
+                                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                                                shape = RoundedCornerShape(8.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (stream.isTorrent) "${stream.quality} P2P" else stream.quality,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = NuvioSecondary,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                                )
+                                            }
+                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text(
+                                                    text = stream.title.ifBlank { stream.addonName },
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = NuvioTextPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                val extraInfo = buildString {
+                                                    if (seeds >= 0) append("$seeds seeds")
+                                                    if (stream.description.isNotBlank()) {
+                                                        if (isNotEmpty()) append(" • ")
+                                                        append(stream.description)
+                                                    }
+                                                }.ifBlank { stream.addonName }
+                                                Text(
+                                                    text = extraInfo,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = NuvioTextSecondary,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            if (!stream.isExternal && !stream.isTorrent) {
+                                                IconButton(onClick = {
+                                                    onDownloadStream(
+                                                        stream,
+                                                        detail!!.item,
+                                                        state.streamTargetSeason,
+                                                        state.streamTargetEpisode,
+                                                        state.streamTargetEpisodeTitle
+                                                    )
+                                                    showStreamsSheet = false
+                                                }) {
+                                                    Icon(Icons.Default.Download, contentDescription = "Download", tint = NuvioTextSecondary)
+                                                }
+                                            }
+                                            IconButton(onClick = {
                                                 ExternalPlayer.open(
                                                     context,
                                                     stream.url,
@@ -690,77 +820,11 @@ fun DetailScreen(
                                                     stream.subtitles,
                                                     0L
                                                 )
-                                            } else {
-                                                showStreamsSheet = false
-                                                onPlayStream(stream)
-                                            }
-                                        }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(12.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                                            shape = RoundedCornerShape(8.dp)
-                                        ) {
-                                            Text(
-                                                text = if (stream.isTorrent) "${stream.quality} P2P" else stream.quality,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = NuvioSecondary,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                            )
-                                        }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = stream.title.ifBlank { stream.addonName },
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = NuvioTextPrimary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            val extraInfo = buildString {
-                                                append(stream.addonName)
-                                                if (seeds >= 0) append(" • $seeds seeds")
-                                                if (stream.description.isNotBlank()) append(" • ${stream.description}")
-                                            }
-                                            Text(
-                                                text = extraInfo,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = NuvioTextSecondary,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        if (!stream.isExternal && !stream.isTorrent) {
-                                            IconButton(onClick = {
-                                                onDownloadStream(
-                                                    stream,
-                                                    detail!!.item,
-                                                    state.streamTargetSeason,
-                                                    state.streamTargetEpisode,
-                                                    state.streamTargetEpisodeTitle
-                                                )
-                                                showStreamsSheet = false
                                             }) {
-                                                Icon(Icons.Default.Download, contentDescription = "Download", tint = NuvioTextSecondary)
+                                                Icon(Icons.Default.OpenInNew, contentDescription = "External Player", tint = NuvioTextSecondary)
                                             }
+                                            Icon(Icons.Default.PlayArrow, contentDescription = "Play", tint = MaterialTheme.colorScheme.primary)
                                         }
-                                        IconButton(onClick = {
-                                            ExternalPlayer.open(
-                                                context,
-                                                stream.url,
-                                                detail?.item?.title ?: stream.title,
-                                                stream.headers,
-                                                stream.subtitles,
-                                                0L
-                                            )
-                                        }) {
-                                            Icon(Icons.Default.OpenInNew, contentDescription = "External Player", tint = NuvioTextSecondary)
-                                        }
-                                        Icon(Icons.Default.PlayArrow, contentDescription = "Play", tint = MaterialTheme.colorScheme.primary)
                                     }
                                 }
                             }
@@ -955,7 +1019,7 @@ private fun DetailCircleAction(
     IconButton(
         onClick = onClick,
         modifier = Modifier
-            .size(48.dp)
+            .size(42.dp)
             .clip(CircleShape)
             .background(if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f) else NuvioSurfaceElevated)
             .border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
@@ -963,7 +1027,8 @@ private fun DetailCircleAction(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (active) MaterialTheme.colorScheme.primary else NuvioTextPrimary
+            tint = if (active) MaterialTheme.colorScheme.primary else NuvioTextPrimary,
+            modifier = Modifier.size(20.dp)
         )
     }
 }
