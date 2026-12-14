@@ -13,6 +13,7 @@ import com.zuuvio.app.data.remote.TrackingSyncClient
 import com.zuuvio.app.data.remote.TraktDeviceCodeResponse
 import com.zuuvio.app.model.AppSettings
 import com.zuuvio.app.model.CatalogRow
+import com.zuuvio.app.model.CatalogRowConfig
 import com.zuuvio.app.model.DownloadEntry
 import com.zuuvio.app.model.InstalledAddon
 import com.zuuvio.app.model.MediaDetail
@@ -20,6 +21,7 @@ import com.zuuvio.app.model.MediaItem
 import com.zuuvio.app.model.MediaType
 import com.zuuvio.app.model.PersonDetail
 import com.zuuvio.app.model.ProfileLibraryState
+import com.zuuvio.app.model.RowPlacement
 import com.zuuvio.app.model.StreamSource
 import com.zuuvio.app.model.SubtitleTrack
 import com.zuuvio.app.model.UserProfile
@@ -94,8 +96,55 @@ class MainViewModel(
         map[activeId] ?: ProfileLibraryState()
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ProfileLibraryState())
 
-    private val _homeRows = MutableStateFlow<List<CatalogRow>>(emptyList())
-    val homeRows: StateFlow<List<CatalogRow>> = _homeRows.asStateFlow()
+    private val _rawHomeRows = MutableStateFlow<List<CatalogRow>>(emptyList())
+
+    val managedCatalogConfigs: StateFlow<List<CatalogRowConfig>> = combine(
+        _rawHomeRows,
+        settings
+    ) { rawRows, currentSettings ->
+        mergeCatalogConfigs(rawRows, currentSettings)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val homeRows: StateFlow<List<CatalogRow>> = combine(
+        _rawHomeRows,
+        settings
+    ) { rawRows, currentSettings ->
+        val configs = mergeCatalogConfigs(rawRows, currentSettings)
+        val rawMap = rawRows.associateBy { it.id }
+        val currentYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+
+        configs
+            .filter { it.enabled }
+            .mapNotNull { cfg ->
+                val raw = rawMap[cfg.id] ?: return@mapNotNull null
+                val filteredItems = if (currentSettings.hideUnreleasedContent) {
+                    raw.items.filter { item ->
+                        val y = item.year?.toIntOrNull()
+                        y == null || y <= currentYear
+                    }
+                } else {
+                    raw.items
+                }
+                if (filteredItems.isEmpty()) null
+                else raw.copy(title = cfg.displayTitle, items = filteredItems)
+            }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val heroItems: StateFlow<List<MediaItem>> = combine(
+        _rawHomeRows,
+        settings
+    ) { rawRows, currentSettings ->
+        val configs = mergeCatalogConfigs(rawRows, currentSettings)
+        val rawMap = rawRows.associateBy { it.id }
+        val fromHeroSources = configs
+            .filter { it.enabled && it.heroSourceEnabled }
+            .flatMap { cfg -> rawMap[cfg.id]?.items.orEmpty().take(4) }
+            .distinctBy { it.id }
+            .take(8)
+        fromHeroSources.ifEmpty {
+            rawRows.firstOrNull()?.items.orEmpty().take(6)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _isHomeLoading = MutableStateFlow(true)
     val isHomeLoading: StateFlow<Boolean> = _isHomeLoading.asStateFlow()
@@ -146,7 +195,7 @@ class MainViewModel(
             val currentSettings = prefsRepo.settingsFlow.first()
             val currentAddons = prefsRepo.addonsFlow.first()
             val currentProfile = activeProfile.value
-            _homeRows.value = mediaRepo.loadHomeCatalogs(currentSettings, currentAddons, currentProfile.isKids)
+            _rawHomeRows.value = mediaRepo.loadHomeCatalogs(currentSettings, currentAddons, currentProfile.isKids)
             _isHomeLoading.value = false
         }
     }
@@ -646,9 +695,120 @@ class MainViewModel(
 
     fun saveSettings(updated: AppSettings) {
         viewModelScope.launch {
+            val prev = prefsRepo.settingsFlow.first()
             prefsRepo.updateSettings(updated)
             _settingsMessage.value = "Settings saved"
-            refreshHome()
+            val needsReload = prev.tmdbApiKey != updated.tmdbApiKey ||
+                prev.kidsSafeFilter != updated.kidsSafeFilter ||
+                prev.showDemoFallback != updated.showDemoFallback
+            if (needsReload) {
+                refreshHome()
+            }
+        }
+    }
+
+    fun toggleCatalogEnabled(catalogId: String) {
+        updateCatalogList { list ->
+            list.map { if (it.id == catalogId) it.copy(enabled = !it.enabled) else it }
+        }
+    }
+
+    fun toggleCatalogHeroSource(catalogId: String) {
+        updateCatalogList { list ->
+            list.map { if (it.id == catalogId) it.copy(heroSourceEnabled = !it.heroSourceEnabled) else it }
+        }
+    }
+
+    fun setCatalogPlacement(catalogId: String, placement: RowPlacement) {
+        updateCatalogList { list ->
+            list.map { if (it.id == catalogId) it.copy(placement = placement) else it }
+        }
+    }
+
+    fun renameCatalog(catalogId: String, newName: String) {
+        updateCatalogList { list ->
+            list.map { if (it.id == catalogId) it.copy(customDisplayName = newName.trim()) else it }
+        }
+    }
+
+    fun moveCatalog(catalogId: String, delta: Int) {
+        updateCatalogList { list ->
+            val mutable = list.toMutableList()
+            val idx = mutable.indexOfFirst { it.id == catalogId }
+            val targetIdx = idx + delta
+            if (idx >= 0 && targetIdx in mutable.indices) {
+                val moved = mutable.removeAt(idx)
+                mutable.add(targetIdx, moved)
+            }
+            mutable.mapIndexed { i, item -> item.copy(orderIndex = i) }
+        }
+    }
+
+    fun resetCatalogConfigs() {
+        viewModelScope.launch {
+            val s = prefsRepo.settingsFlow.first()
+            prefsRepo.updateSettings(s.copy(catalogConfigs = emptyList(), followAddonsOrder = false))
+            _settingsMessage.value = "Catalog order & visibility reset"
+        }
+    }
+
+    private fun updateCatalogList(transform: (List<CatalogRowConfig>) -> List<CatalogRowConfig>) {
+        viewModelScope.launch {
+            val s = prefsRepo.settingsFlow.first()
+            val merged = mergeCatalogConfigs(_rawHomeRows.value, s)
+            val updated = transform(merged).mapIndexed { idx, cfg -> cfg.copy(orderIndex = idx) }
+            prefsRepo.updateSettings(s.copy(catalogConfigs = updated))
+        }
+    }
+
+    private fun mergeCatalogConfigs(
+        rawRows: List<CatalogRow>,
+        currentSettings: AppSettings
+    ): List<CatalogRowConfig> {
+        val existingById = currentSettings.catalogConfigs.associateBy { it.id }
+        val merged = mutableListOf<CatalogRowConfig>()
+
+        // Preserve saved order first (unless followAddonsOrder is active)
+        if (!currentSettings.followAddonsOrder) {
+            currentSettings.catalogConfigs.forEach { saved ->
+                val raw = rawRows.firstOrNull { it.id == saved.id }
+                if (raw != null) {
+                    merged += saved.copy(originalTitle = raw.title, sourceLabel = raw.sourceLabel)
+                }
+            }
+            rawRows.forEachIndexed { idx, raw ->
+                if (raw.id !in existingById) {
+                    merged += CatalogRowConfig(
+                        id = raw.id,
+                        originalTitle = raw.title,
+                        sourceLabel = raw.sourceLabel,
+                        orderIndex = merged.size + idx
+                    )
+                }
+            }
+            return merged.sortedWith(
+                compareBy<CatalogRowConfig>(
+                    {
+                        when (it.placement) {
+                            RowPlacement.PIN_TOP -> 0
+                            RowPlacement.DEFAULT -> 1
+                            RowPlacement.PIN_BOTTOM -> 2
+                        }
+                    },
+                    { it.orderIndex }
+                )
+            )
+        } else {
+            return rawRows.mapIndexed { idx, raw ->
+                val saved = existingById[raw.id]
+                saved?.copy(originalTitle = raw.title, sourceLabel = raw.sourceLabel, orderIndex = idx)
+                    ?: CatalogRowConfig(
+                        id = raw.id,
+                        originalTitle = raw.title,
+                        sourceLabel = raw.sourceLabel,
+                        orderIndex = idx
+                    )
+            }
         }
     }
 

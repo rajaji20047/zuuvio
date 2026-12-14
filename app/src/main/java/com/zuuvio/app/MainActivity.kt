@@ -128,7 +128,9 @@ private fun NuvioAppRoot(vm: MainViewModel) {
     val addons by vm.addons.collectAsState()
     val settings by vm.settings.collectAsState()
     val library by vm.activeLibrary.collectAsState()
+    val heroItems by vm.heroItems.collectAsState()
     val homeRows by vm.homeRows.collectAsState()
+    val catalogConfigs by vm.managedCatalogConfigs.collectAsState()
     val isHomeLoading by vm.isHomeLoading.collectAsState()
     val searchResults by vm.searchResults.collectAsState()
     val isSearching by vm.isSearching.collectAsState()
@@ -167,10 +169,10 @@ private fun NuvioAppRoot(vm: MainViewModel) {
             composable(AppRoute.Home.route) {
                 HomeScreen(
                     settings = settings,
+                    heroItems = heroItems,
                     rows = homeRows,
                     library = library,
                     isLoading = isHomeLoading,
-                    onRefresh = vm::refreshHome,
                     onItemClick = { item ->
                         vm.openDetail(item)
                         navController.navigate(AppRoute.Detail.route)
@@ -196,8 +198,7 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                             posterUrl = progress.posterUrl,
                             backdropUrl = progress.backdropUrl
                         )
-                    },
-                    onOpenAddons = { navController.navigate(AppRoute.Addons.route) }
+                    }
                 )
             }
 
@@ -265,7 +266,15 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                     onClearImageCache = vm::clearImageCache,
                     onExportBackup = vm::exportBackup,
                     onDismissExportedBackup = vm::clearExportedBackup,
-                    onImportBackup = vm::importBackup
+                    onImportBackup = vm::importBackup,
+                    catalogConfigs = catalogConfigs,
+                    onRefreshCatalogs = vm::refreshHome,
+                    onToggleCatalogEnabled = vm::toggleCatalogEnabled,
+                    onToggleCatalogHeroSource = vm::toggleCatalogHeroSource,
+                    onSetCatalogPlacement = vm::setCatalogPlacement,
+                    onRenameCatalog = vm::renameCatalog,
+                    onMoveCatalog = vm::moveCatalog,
+                    onResetCatalogs = vm::resetCatalogConfigs
                 )
             }
 

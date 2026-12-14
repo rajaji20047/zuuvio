@@ -43,23 +43,33 @@ import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SmartDisplay
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewCarousel
+import androidx.compose.material.icons.rounded.ViewList
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -99,7 +109,9 @@ import com.zuuvio.app.model.AppSettings
 import com.zuuvio.app.model.AspectMode
 import com.zuuvio.app.model.BufferPreset
 import com.zuuvio.app.model.CardStyle
+import com.zuuvio.app.model.CatalogRowConfig
 import com.zuuvio.app.model.HeroStyle
+import com.zuuvio.app.model.RowPlacement
 import com.zuuvio.app.model.SubtitleColorPreset
 import com.zuuvio.app.model.UserProfile
 import com.zuuvio.app.ui.components.nuvioTopSafePadding
@@ -119,6 +131,7 @@ private enum class SettingsPage(
     ACCOUNT("Account & Sync", ROOT),
     APPEARANCE("Appearance", ROOT),
     LAYOUT("Layout", ROOT),
+    CATALOG_MANAGEMENT("Catalog Management", ROOT),
     CONTENT_DISCOVERY("Content & Discovery", ROOT),
     PLAYBACK("Playback", ROOT),
     PLAYBACK_PLAYER("Player", PLAYBACK),
@@ -163,7 +176,15 @@ fun SettingsScreen(
     onClearImageCache: (Context) -> Unit,
     onExportBackup: () -> Unit,
     onDismissExportedBackup: () -> Unit,
-    onImportBackup: (String) -> Unit
+    onImportBackup: (String) -> Unit,
+    catalogConfigs: List<CatalogRowConfig> = emptyList(),
+    onRefreshCatalogs: () -> Unit = {},
+    onToggleCatalogEnabled: (String) -> Unit = {},
+    onToggleCatalogHeroSource: (String) -> Unit = {},
+    onSetCatalogPlacement: (String, RowPlacement) -> Unit = { _, _ -> },
+    onRenameCatalog: (String, String) -> Unit = { _, _ -> },
+    onMoveCatalog: (String, Int) -> Unit = { _, _ -> },
+    onResetCatalogs: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -173,6 +194,8 @@ fun SettingsScreen(
     var showKeysDialog by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
+    var renameTarget by remember { mutableStateOf<CatalogRowConfig?>(null) }
+    var showHiddenCatalogs by remember { mutableStateOf(false) }
 
     BackHandler(enabled = currentPage != SettingsPage.ROOT) {
         currentPage = currentPage.parent ?: SettingsPage.ROOT
@@ -183,6 +206,7 @@ fun SettingsScreen(
             SettingsSearchEntry("Account & Backup", "Export/import JSON backup & profile sync", SettingsPage.ACCOUNT, Icons.Rounded.AccountCircle),
             SettingsSearchEntry("Theme & Accent Color", "Presets, custom hex color, glass blur", SettingsPage.APPEARANCE, Icons.Rounded.Palette),
             SettingsSearchEntry("Homescreen & Layout", "Hero style, poster/landscape cards, ratings", SettingsPage.LAYOUT, Icons.Rounded.ViewCarousel),
+            SettingsSearchEntry("Catalog Management", "Reorder, rename, hide rows & pick hero sources", SettingsPage.CATALOG_MANAGEMENT, Icons.Rounded.ViewList),
             SettingsSearchEntry("TMDB Auto-Enrichment", "Metadata enrichment, kids filter, demo mode", SettingsPage.CONTENT_DISCOVERY, Icons.Rounded.Explore),
             SettingsSearchEntry("Player Engine", "Hardware accel, speed, seek interval, PiP", SettingsPage.PLAYBACK_PLAYER, Icons.Rounded.SmartDisplay),
             SettingsSearchEntry("Stream Selection", "Preferred quality, auto-sort streams", SettingsPage.PLAYBACK_STREAM_SELECTION, Icons.Rounded.Tune),
@@ -356,9 +380,16 @@ fun SettingsScreen(
                     }
                 }
 
-                // Group 3: Watch (Content & Discovery, Playback, Downloads & Storage)
+                // Group 3: Watch (Catalog Management, Content & Discovery, Playback, Downloads & Storage)
                 item(key = "group_watch") {
                     NuvioSettingsGroup {
+                        NuvioNavigationRow(
+                            title = "Catalog Management",
+                            description = "Order, rename, hide rows & pick hero catalog sources",
+                            icon = Icons.Rounded.ViewList,
+                            onClick = { currentPage = SettingsPage.CATALOG_MANAGEMENT }
+                        )
+                        NuvioSettingsDivider()
                         NuvioNavigationRow(
                             title = "Content & Discovery",
                             description = "TMDB enrichment, kids filter & catalog fallback",
@@ -599,6 +630,188 @@ fun SettingsScreen(
                                     checked = settings.showCastRow,
                                     onCheckedChange = { onSaveSettings(settings.copy(showCastRow = it)) }
                                 )
+                            }
+                        }
+                    }
+
+                    item {
+                        SettingsSectionBlock("CATALOGS") {
+                            NuvioSettingsGroup {
+                                NuvioNavigationRow(
+                                    title = "Catalog Management",
+                                    description = "Reorder, pin, rename, hide rows & choose hero sources",
+                                    icon = Icons.Rounded.ViewList,
+                                    onClick = { currentPage = SettingsPage.CATALOG_MANAGEMENT }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                SettingsPage.CATALOG_MANAGEMENT -> {
+                    val visibleCatalogs = catalogConfigs.filter { it.enabled }
+                    val hiddenCatalogs = catalogConfigs.filter { !it.enabled }
+                    val heroSourceCount = visibleCatalogs.count { it.heroSourceEnabled }
+
+                    item(key = "catalog_summary") {
+                        NuvioSettingsGroup {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(
+                                    text = "${visibleCatalogs.size} visible • ${hiddenCatalogs.size} hidden • $heroSourceCount in Hero",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = NuvioTextPrimary
+                                )
+                                Text(
+                                    text = "Customize Home row order, pin priority rows, rename titles, or choose which catalogs feed the Hero banner.",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = NuvioTextSecondary
+                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    OutlinedButton(
+                                        onClick = onRefreshCatalogs,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Refresh")
+                                    }
+                                    OutlinedButton(
+                                        onClick = onResetCatalogs,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Reset Order")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "catalog_behavior") {
+                        SettingsSectionBlock("CATALOG BEHAVIOR") {
+                            NuvioSettingsGroup {
+                                NuvioToggleRow(
+                                    title = "Follow Addons Order",
+                                    subtitle = "Sync row order automatically to installed addons",
+                                    checked = settings.followAddonsOrder,
+                                    onCheckedChange = { onSaveSettings(settings.copy(followAddonsOrder = it)) }
+                                )
+                                NuvioSettingsDivider()
+                                NuvioToggleRow(
+                                    title = "Hide Unreleased Content",
+                                    subtitle = "Filter out titles with future release years from Home",
+                                    checked = settings.hideUnreleasedContent,
+                                    onCheckedChange = { onSaveSettings(settings.copy(hideUnreleasedContent = it)) }
+                                )
+                            }
+                        }
+                    }
+
+                    item(key = "visible_catalogs") {
+                        SettingsSectionBlock("VISIBLE ROWS (${visibleCatalogs.size})") {
+                            if (visibleCatalogs.isEmpty()) {
+                                NuvioSettingsGroup {
+                                    Text(
+                                        text = "No visible catalog rows. Restore rows from Hidden Rows below or enable an addon.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = NuvioTextSecondary,
+                                        modifier = Modifier.padding(16.dp)
+                                    )
+                                }
+                            } else {
+                                NuvioSettingsGroup {
+                                    visibleCatalogs.forEachIndexed { idx, cfg ->
+                                        CatalogConfigManageRow(
+                                            config = cfg,
+                                            canMoveUp = idx > 0 && !settings.followAddonsOrder,
+                                            canMoveDown = idx < visibleCatalogs.lastIndex && !settings.followAddonsOrder,
+                                            onMoveUp = { onMoveCatalog(cfg.id, -1) },
+                                            onMoveDown = { onMoveCatalog(cfg.id, 1) },
+                                            onCyclePlacement = {
+                                                val nextPlacement = when (cfg.placement) {
+                                                    RowPlacement.DEFAULT -> RowPlacement.PIN_TOP
+                                                    RowPlacement.PIN_TOP -> RowPlacement.PIN_BOTTOM
+                                                    RowPlacement.PIN_BOTTOM -> RowPlacement.DEFAULT
+                                                }
+                                                onSetCatalogPlacement(cfg.id, nextPlacement)
+                                            },
+                                            onToggleHeroSource = { onToggleCatalogHeroSource(cfg.id) },
+                                            onRenameClick = { renameTarget = cfg },
+                                            onToggleVisibility = { onToggleCatalogEnabled(cfg.id) }
+                                        )
+                                        if (idx < visibleCatalogs.lastIndex) {
+                                            NuvioSettingsDivider()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (hiddenCatalogs.isNotEmpty()) {
+                        item(key = "hidden_catalogs") {
+                            SettingsSectionBlock("HIDDEN ROWS (${hiddenCatalogs.size})") {
+                                NuvioSettingsGroup {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { showHiddenCatalogs = !showHiddenCatalogs }
+                                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = if (showHiddenCatalogs) "Hide hidden rows" else "Show ${hiddenCatalogs.size} hidden row(s)",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            color = NuvioTextPrimary
+                                        )
+                                        Icon(
+                                            imageVector = if (showHiddenCatalogs) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                            contentDescription = null,
+                                            tint = NuvioTextSecondary
+                                        )
+                                    }
+                                    if (showHiddenCatalogs) {
+                                        hiddenCatalogs.forEach { cfg ->
+                                            NuvioSettingsDivider()
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                                    Text(
+                                                        text = cfg.displayTitle,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = NuvioTextPrimary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = cfg.sourceLabel,
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = NuvioTextSecondary
+                                                    )
+                                                }
+                                                TextButton(onClick = { onToggleCatalogEnabled(cfg.id) }) {
+                                                    Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text("Show")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1318,6 +1531,213 @@ fun SettingsScreen(
                 TextButton(onClick = { showResetConfirm = false }) { Text("Cancel") }
             }
         )
+    }
+
+    renameTarget?.let { target ->
+        var customName by remember(target.id) { mutableStateOf(target.customDisplayName) }
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text("Rename Catalog Row") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Original: ${target.originalTitle} (${target.sourceLabel})",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = NuvioTextSecondary
+                    )
+                    OutlinedTextField(
+                        value = customName,
+                        onValueChange = { customName = it },
+                        label = { Text("Custom Display Name") },
+                        placeholder = { Text(target.originalTitle) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onRenameCatalog(target.id, customName)
+                        renameTarget = null
+                    }
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (target.customDisplayName.isNotBlank()) {
+                        TextButton(
+                            onClick = {
+                                onRenameCatalog(target.id, "")
+                                renameTarget = null
+                            }
+                        ) {
+                            Text("Reset")
+                        }
+                    }
+                    TextButton(onClick = { renameTarget = null }) { Text("Cancel") }
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun CatalogConfigManageRow(
+    config: CatalogRowConfig,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onCyclePlacement: () -> Unit,
+    onToggleHeroSource: () -> Unit,
+    onRenameClick: () -> Unit,
+    onToggleVisibility: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(
+                    text = config.displayTitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = NuvioTextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val subtitleText = if (config.customDisplayName.isNotBlank()) {
+                    "${config.sourceLabel} • Original: ${config.originalTitle}"
+                } else {
+                    config.sourceLabel
+                }
+                Text(
+                    text = subtitleText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = NuvioTextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    onClick = onCyclePlacement,
+                    shape = CircleShape,
+                    color = if (config.placement != RowPlacement.DEFAULT) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                    } else {
+                        NuvioSurfaceElevated
+                    },
+                    border = BorderStroke(
+                        0.75.dp,
+                        if (config.placement != RowPlacement.DEFAULT) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.08f)
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PushPin,
+                            contentDescription = "Pin placement",
+                            tint = if (config.placement != RowPlacement.DEFAULT) MaterialTheme.colorScheme.primary else NuvioTextSecondary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = when (config.placement) {
+                                RowPlacement.PIN_TOP -> "Top"
+                                RowPlacement.PIN_BOTTOM -> "Bottom"
+                                RowPlacement.DEFAULT -> "Auto"
+                            },
+                            fontSize = 11.sp,
+                            color = if (config.placement != RowPlacement.DEFAULT) MaterialTheme.colorScheme.primary else NuvioTextSecondary
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = onToggleHeroSource,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = if (config.heroSourceEnabled) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        contentDescription = if (config.heroSourceEnabled) "Included in Hero" else "Add to Hero",
+                        tint = if (config.heroSourceEnabled) MaterialTheme.colorScheme.primary else NuvioTextSecondary,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = onMoveUp,
+                    enabled = canMoveUp,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowUp,
+                        contentDescription = "Move Up",
+                        tint = if (canMoveUp) NuvioTextPrimary else NuvioTextSecondary.copy(alpha = 0.35f),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onMoveDown,
+                    enabled = canMoveDown,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = "Move Down",
+                        tint = if (canMoveDown) NuvioTextPrimary else NuvioTextSecondary.copy(alpha = 0.35f),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onRenameClick,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = "Rename",
+                        tint = NuvioTextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            TextButton(
+                onClick = onToggleVisibility,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.VisibilityOff,
+                    contentDescription = null,
+                    tint = NuvioTextSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text("Hide", fontSize = 12.sp, color = NuvioTextSecondary)
+            }
+        }
     }
 }
 

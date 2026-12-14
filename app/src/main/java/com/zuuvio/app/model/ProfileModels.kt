@@ -29,6 +29,28 @@ enum class HeroStyle(val label: String) {
 }
 
 @Serializable
+enum class RowPlacement(val label: String) {
+    PIN_TOP("Pinned Top"),
+    DEFAULT("Default"),
+    PIN_BOTTOM("Pinned Bottom")
+}
+
+@Serializable
+data class CatalogRowConfig(
+    val id: String,
+    val originalTitle: String,
+    val sourceLabel: String,
+    val customDisplayName: String = "",
+    val enabled: Boolean = true,
+    val heroSourceEnabled: Boolean = true,
+    val placement: RowPlacement = RowPlacement.DEFAULT,
+    val orderIndex: Int = 0
+) {
+    val displayTitle: String
+        get() = customDisplayName.trim().ifBlank { originalTitle }
+}
+
+@Serializable
 enum class AspectMode(val label: String) {
     FIT("Fit"),
     FILL("Fill"),
@@ -113,11 +135,14 @@ data class AppSettings(
     val defaultAspectMode: AspectMode = AspectMode.FIT,
     val bufferPreset: BufferPreset = BufferPreset.BALANCED,
 
-    // Content & Discovery
+    // Content & Discovery + Catalog Management
     val tmdbAutoEnrich: Boolean = true,
     val tmdbApiKey: String = "",
     val showDemoFallback: Boolean = true,
     val kidsSafeFilter: Boolean = false,
+    val followAddonsOrder: Boolean = false,
+    val hideUnreleasedContent: Boolean = false,
+    val catalogConfigs: List<CatalogRowConfig> = emptyList(),
 
     // Integrations (Trakt & SIMKL)
     val traktSyncEnabled: Boolean = false,
