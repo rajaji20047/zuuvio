@@ -44,6 +44,7 @@ object ZuuvioLayout {
         detected = detectTv(app, p.getBoolean("leanback_seen", false))
     }
 
+    @JvmName("applyMode")
     fun setMode(newMode: LayoutMode) {
         mode = newMode
     }
