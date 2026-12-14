@@ -55,7 +55,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -102,6 +104,79 @@ fun rememberNuvioSafeBottomPadding(extraBottom: Dp = 96.dp): Dp {
 
 fun Modifier.nuvioTopSafePadding(): Modifier =
     this.statusBarsPadding()
+
+@Composable
+fun ZuuvioAsyncImage(
+    primaryUrl: String?,
+    fallbackUrl: String?,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+    alignment: Alignment = Alignment.Center,
+    fallbackTitle: String? = null
+) {
+    var useFallback by remember(primaryUrl, fallbackUrl) { mutableStateOf(primaryUrl.isNullOrBlank()) }
+    val activeUrl = if (useFallback) fallbackUrl else (primaryUrl ?: fallbackUrl)
+    val context = LocalContext.current
+
+    if (activeUrl.isNullOrBlank()) {
+        Box(
+            modifier = modifier.background(Brush.verticalGradient(listOf(NuvioSurfaceElevated, NuvioSurface))),
+            contentAlignment = Alignment.Center
+        ) {
+            if (!fallbackTitle.isNullOrBlank()) {
+                Text(
+                    text = fallbackTitle.take(28),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = NuvioTextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(10.dp)
+                )
+            }
+        }
+        return
+    }
+
+    val request = remember(activeUrl) {
+        ImageRequest.Builder(context)
+            .data(activeUrl)
+            .crossfade(220)
+            .allowHardware(true)
+            .precision(Precision.INEXACT)
+            .listener(onError = { _, _ ->
+                if (!useFallback && !fallbackUrl.isNullOrBlank() && fallbackUrl != activeUrl) {
+                    useFallback = true
+                }
+            })
+            .build()
+    }
+
+    SubcomposeAsyncImage(
+        model = request,
+        contentDescription = contentDescription,
+        contentScale = contentScale,
+        alignment = alignment,
+        modifier = modifier,
+        loading = {
+            Box(modifier = Modifier.fillMaxSize().background(NuvioSurfaceElevated))
+        },
+        error = {
+            Box(modifier = Modifier.fillMaxSize().background(NuvioSurface), contentAlignment = Alignment.Center) {
+                if (!fallbackTitle.isNullOrBlank()) {
+                    Text(
+                        text = fallbackTitle.take(24),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NuvioTextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(8.dp)
+                    )
+                }
+            }
+        }
+    )
+}
 
 @Composable
 fun ZuuvioAsyncImage(
