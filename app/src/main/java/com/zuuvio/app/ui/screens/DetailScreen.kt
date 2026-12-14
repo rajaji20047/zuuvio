@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -66,6 +67,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,6 +79,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
+import com.zuuvio.app.R
 import com.zuuvio.app.data.reikai.ExternalPlayer
 import com.zuuvio.app.data.reikai.StreamLang
 import com.zuuvio.app.data.reikai.StreamRank
@@ -207,16 +210,27 @@ fun DetailScreen(
                             ) {
                                 item.rating?.let { r ->
                                     Surface(
-                                        color = NuvioAccentGold.copy(alpha = 0.18f),
-                                        shape = RoundedCornerShape(6.dp)
+                                        color = Color.White.copy(alpha = 0.12f),
+                                        shape = RoundedCornerShape(7.dp)
                                     ) {
-                                        Text(
-                                            text = "IMDb ${String.format(Locale.US, "%.1f", r)}",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = NuvioAccentGold,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                        ) {
+                                            Image(
+                                                painter = painterResource(id = R.drawable.rating_imdb),
+                                                contentDescription = "IMDb",
+                                                modifier = Modifier.height(12.dp),
+                                                contentScale = ContentScale.Fit
+                                            )
+                                            Text(
+                                                text = String.format(Locale.US, "%.1f", r),
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White
+                                            )
+                                        }
                                     }
                                 }
                                 val meta = buildList {

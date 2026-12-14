@@ -1005,25 +1005,25 @@ private fun PlayerContent(
                         Icon(replayIcon, contentDescription = "Rewind", tint = Color.White, modifier = Modifier.size(30.dp))
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .size(72.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.22f))
-                            .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
-                            .clickable {
-                                interactionTick++
-                                if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = "Play/Pause",
-                            tint = Color.White,
-                            modifier = Modifier.size(42.dp)
-                        )
-                    }
+                Box(
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .clickable {
+                            ZuuvioHaptics.perform(view, Haptic.CLICK)
+                            interactionTick++
+                            if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = "Play/Pause",
+                        tint = Color.Black,
+                        modifier = Modifier.size(40.dp)
+                    )
+                }
 
                     Box(
                         modifier = Modifier
@@ -1534,10 +1534,11 @@ private fun PlayerPanelHeader(
 private fun LiquidGlassIconButton(
     icon: ImageVector,
     contentDescription: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(40.dp)
             .clip(CircleShape)
             .background(Color.White.copy(alpha = 0.14f))

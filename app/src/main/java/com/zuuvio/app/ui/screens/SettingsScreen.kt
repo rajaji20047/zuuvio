@@ -105,6 +105,7 @@ import androidx.compose.ui.unit.sp
 import com.zuuvio.app.R
 import com.zuuvio.app.data.remote.TraktDeviceCodeResponse
 import com.zuuvio.app.model.AccentPreset
+import com.zuuvio.app.model.AppFont
 import com.zuuvio.app.model.AppSettings
 import com.zuuvio.app.model.AspectMode
 import com.zuuvio.app.data.reikai.CrashGuard
@@ -123,11 +124,13 @@ import com.zuuvio.app.model.UserProfile
 import com.zuuvio.app.ui.components.nuvioTopSafePadding
 import com.zuuvio.app.ui.components.rememberNuvioSafeBottomPadding
 import com.zuuvio.app.ui.theme.NuvioBg
+import com.zuuvio.app.ui.theme.NuvioBorder
 import com.zuuvio.app.ui.theme.NuvioSecondary
 import com.zuuvio.app.ui.theme.NuvioSurface
 import com.zuuvio.app.ui.theme.NuvioSurfaceElevated
 import com.zuuvio.app.ui.theme.NuvioTextPrimary
 import com.zuuvio.app.ui.theme.NuvioTextSecondary
+import com.zuuvio.app.ui.theme.fontFamilyFor
 
 private enum class SettingsPage(
     val title: String,
@@ -191,7 +194,8 @@ fun SettingsScreen(
     onRenameCatalog: (String, String) -> Unit = { _, _ -> },
     onMoveCatalog: (String, Int) -> Unit = { _, _ -> },
     onResetCatalogs: () -> Unit = {},
-    onResetSourceHealth: () -> Unit = {}
+    onResetSourceHealth: () -> Unit = {},
+    onBack: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -233,17 +237,17 @@ fun SettingsScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(NuvioBg)
+            .background(MaterialTheme.colorScheme.background)
             .nuvioTopSafePadding(),
         contentPadding = PaddingValues(
             start = 20.dp,
             top = 12.dp,
             end = 20.dp,
-            bottom = rememberNuvioSafeBottomPadding(96.dp)
+            bottom = rememberNuvioSafeBottomPadding(104.dp)
         ),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Header (Root or Sub-Page with compact Back button like Nuvio SettingsHeader)
+        // Reikai Header with Back Glass Square Button + Accent Slash Title
         item(key = "header") {
             Row(
                 modifier = Modifier
@@ -252,15 +256,21 @@ fun SettingsScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                if (currentPage != SettingsPage.ROOT) {
+                if (currentPage != SettingsPage.ROOT || onBack != null) {
                     Surface(
                         color = NuvioSurface,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.1f)),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.12f)),
                         modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { currentPage = currentPage.parent ?: SettingsPage.ROOT }
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                if (currentPage != SettingsPage.ROOT) {
+                                    currentPage = currentPage.parent ?: SettingsPage.ROOT
+                                } else {
+                                    onBack?.invoke()
+                                }
+                            }
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -272,12 +282,21 @@ fun SettingsScreen(
                         }
                     }
                 }
-                Text(
-                    text = currentPage.title,
-                    style = if (currentPage == SettingsPage.ROOT) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = NuvioTextPrimary
-                )
+                Column {
+                    Text(
+                        text = currentPage.title,
+                        style = if (currentPage == SettingsPage.ROOT) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = NuvioTextPrimary
+                    )
+                    if (currentPage == SettingsPage.ROOT) {
+                        Text(
+                            text = "Appearance, catalogs, playback & sources",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = NuvioTextSecondary
+                        )
+                    }
+                }
             }
         }
 
@@ -349,112 +368,129 @@ fun SettingsScreen(
                     }
                 }
             } else {
-                // Group 1: You (Account, Switch Profile)
-                item(key = "group_you") {
-                    NuvioSettingsGroup {
-                        NuvioNavigationRow(
-                            title = "Account & Sync",
-                            description = "Cloud backup, JSON export/import & profile sync",
-                            icon = Icons.Rounded.AccountCircle,
-                            onClick = { currentPage = SettingsPage.ACCOUNT }
-                        )
-                        NuvioSettingsDivider()
-                        NuvioNavigationRow(
-                            title = "Switch Profile",
-                            description = "Active: ${activeProfile.avatarEmoji} ${activeProfile.name}",
-                            icon = Icons.Rounded.People,
-                            onClick = onOpenProfiles
-                        )
+                // Reikai Section 1: Personalise
+                item(key = "group_personalise") {
+                    SettingsSectionBlock("PERSONALISE") {
+                        NuvioSettingsGroup {
+                            NuvioNavigationRow(
+                                title = "Appearance & Fonts",
+                                description = "${settings.accentPreset.label} • ${settings.appFont.label}",
+                                icon = Icons.Rounded.Palette,
+                                pillText = if (settings.amoledBlack) "AMOLED" else "Slate",
+                                onClick = { currentPage = SettingsPage.APPEARANCE }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioNavigationRow(
+                                title = "Homescreen & Layout",
+                                description = "Hero carousel, card style, labels & TV layout",
+                                icon = Icons.Rounded.ViewCarousel,
+                                pillText = settings.layoutMode.label,
+                                onClick = { currentPage = SettingsPage.LAYOUT }
+                            )
+                        }
                     }
                 }
 
-                // Group 2: Look (Appearance, Layout)
-                item(key = "group_look") {
-                    NuvioSettingsGroup {
-                        NuvioNavigationRow(
-                            title = "Appearance",
-                            description = "Theme accent (${settings.accentPreset.label}), custom hex & glass",
-                            icon = Icons.Rounded.Palette,
-                            onClick = { currentPage = SettingsPage.APPEARANCE }
-                        )
-                        NuvioSettingsDivider()
-                        NuvioNavigationRow(
-                            title = "Layout",
-                            description = "Homescreen hero, card style & detail view",
-                            icon = Icons.Rounded.ViewCarousel,
-                            onClick = { currentPage = SettingsPage.LAYOUT }
-                        )
+                // Reikai Section 2: Catalogs & Discovery
+                item(key = "group_catalogs") {
+                    SettingsSectionBlock("HOMESCREEN & DISCOVERY") {
+                        NuvioSettingsGroup {
+                            NuvioNavigationRow(
+                                title = "Catalog Management",
+                                description = "Order, pin, rename, hide rows & pick hero sources",
+                                icon = Icons.Rounded.ViewList,
+                                pillText = "${catalogConfigs.count { it.enabled }} active",
+                                onClick = { currentPage = SettingsPage.CATALOG_MANAGEMENT }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioNavigationRow(
+                                title = "Content & Discovery",
+                                description = "TMDB enrichment, Internet Archive, kids & adult filter",
+                                icon = Icons.Rounded.Explore,
+                                onClick = { currentPage = SettingsPage.CONTENT_DISCOVERY }
+                            )
+                        }
                     }
                 }
 
-                // Group 3: Watch (Catalog Management, Content & Discovery, Playback, Downloads & Storage)
-                item(key = "group_watch") {
-                    NuvioSettingsGroup {
-                        NuvioNavigationRow(
-                            title = "Catalog Management",
-                            description = "Order, rename, hide rows & pick hero catalog sources",
-                            icon = Icons.Rounded.ViewList,
-                            onClick = { currentPage = SettingsPage.CATALOG_MANAGEMENT }
-                        )
-                        NuvioSettingsDivider()
-                        NuvioNavigationRow(
-                            title = "Content & Discovery",
-                            description = "TMDB enrichment, kids filter & catalog fallback",
-                            icon = Icons.Rounded.Explore,
-                            onClick = { currentPage = SettingsPage.CONTENT_DISCOVERY }
-                        )
-                        NuvioSettingsDivider()
-                        NuvioNavigationRow(
-                            title = "Playback",
-                            description = "Player, stream selection, up next, skip, audio & subtitles",
-                            icon = Icons.Rounded.PlayArrow,
-                            onClick = { currentPage = SettingsPage.PLAYBACK }
-                        )
-                        NuvioSettingsDivider()
-                        NuvioNavigationRow(
-                            title = "Downloads & Storage",
-                            description = "Image cache, watch history & local cleanup",
-                            icon = Icons.Rounded.Download,
-                            onClick = { currentPage = SettingsPage.DOWNLOADS }
-                        )
+                // Reikai Section 3: Playback
+                item(key = "group_playback") {
+                    SettingsSectionBlock("PLAYBACK & SUBTITLES") {
+                        NuvioSettingsGroup {
+                            NuvioNavigationRow(
+                                title = "Playback",
+                                description = "Player, stream failover, torrents, OpenSubtitles & skip segments",
+                                icon = Icons.Rounded.PlayArrow,
+                                pillText = settings.preferredQuality,
+                                onClick = { currentPage = SettingsPage.PLAYBACK }
+                            )
+                        }
                     }
                 }
 
-                // Group 4: Services (Integrations, Addons)
-                item(key = "group_services") {
-                    NuvioSettingsGroup {
-                        NuvioNavigationRow(
-                            title = "Integrations",
-                            description = "TMDB, Trakt, SIMKL & external tracking services",
-                            icon = Icons.Rounded.Link,
-                            onClick = { currentPage = SettingsPage.INTEGRATIONS }
-                        )
-                        NuvioSettingsDivider()
-                        NuvioNavigationRow(
-                            title = "Addons & Extensions",
-                            description = "$addonsCount installed Stremio HTTP addon manifests",
-                            icon = Icons.Rounded.Extension,
-                            onClick = onOpenAddons
-                        )
+                // Reikai Section 4: Accounts, Sync & Sources
+                item(key = "group_sources") {
+                    SettingsSectionBlock("ACCOUNTS & SOURCES") {
+                        NuvioSettingsGroup {
+                            NuvioNavigationRow(
+                                title = "Profiles & Security Lock",
+                                description = "Active: ${activeProfile.avatarEmoji} ${activeProfile.name}",
+                                icon = Icons.Rounded.People,
+                                pillText = if (activeProfile.isPinLocked) "PIN" else null,
+                                onClick = onOpenProfiles
+                            )
+                            NuvioSettingsDivider()
+                            NuvioNavigationRow(
+                                title = "Sources Hub",
+                                description = "Stremio addons, CloudStream .cs3 & Nuvio JS plugins",
+                                icon = Icons.Rounded.Extension,
+                                pillText = "$addonsCount",
+                                onClick = onOpenAddons
+                            )
+                            NuvioSettingsDivider()
+                            NuvioNavigationRow(
+                                title = "Integrations",
+                                description = "TMDB, Trakt, SIMKL & external tracking services",
+                                icon = Icons.Rounded.Link,
+                                pillText = if (settings.traktSyncEnabled || settings.simklSyncEnabled) "Linked" else null,
+                                onClick = { currentPage = SettingsPage.INTEGRATIONS }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioNavigationRow(
+                                title = "Account & Backup",
+                                description = "JSON export/import & profile sync",
+                                icon = Icons.Rounded.AccountCircle,
+                                onClick = { currentPage = SettingsPage.ACCOUNT }
+                            )
+                        }
                     }
                 }
 
-                // Group 5: System (Advanced, About)
+                // Reikai Section 5: Storage & About
                 item(key = "group_system") {
-                    NuvioSettingsGroup {
-                        NuvioNavigationRow(
-                            title = "Advanced",
-                            description = "External player routing, network & reset defaults",
-                            icon = Icons.Rounded.Build,
-                            onClick = { currentPage = SettingsPage.ADVANCED }
-                        )
-                        NuvioSettingsDivider()
-                        NuvioNavigationRow(
-                            title = "About Zuuvio",
-                            description = "Version 1.0.0 • com.zuuvio.app",
-                            icon = Icons.Rounded.Info,
-                            onClick = { currentPage = SettingsPage.ABOUT }
-                        )
+                    SettingsSectionBlock("STORAGE & SYSTEM") {
+                        NuvioSettingsGroup {
+                            NuvioNavigationRow(
+                                title = "Downloads & Storage",
+                                description = "Image cache, watch history & local cleanup",
+                                icon = Icons.Rounded.Download,
+                                onClick = { currentPage = SettingsPage.DOWNLOADS }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioNavigationRow(
+                                title = "Advanced",
+                                description = "External player routing, source health & reset",
+                                icon = Icons.Rounded.Build,
+                                onClick = { currentPage = SettingsPage.ADVANCED }
+                            )
+                            NuvioSettingsDivider()
+                            NuvioNavigationRow(
+                                title = "About Zuuvio",
+                                description = "Version 1.0.0 • CrashGuard • com.zuuvio.app",
+                                icon = Icons.Rounded.Info,
+                                onClick = { currentPage = SettingsPage.ABOUT }
+                            )
+                        }
                     }
                 }
             }
@@ -552,11 +588,94 @@ fun SettingsScreen(
                     }
 
                     item {
-                        SettingsSectionBlock("VISUAL EFFECTS") {
+                        SettingsSectionBlock("TYPOGRAPHY") {
+                            NuvioSettingsGroup {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    AppFont.entries.forEach { font ->
+                                        val selected = settings.appFont == font
+                                        Surface(
+                                            color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else NuvioSurfaceElevated,
+                                            shape = RoundedCornerShape(16.dp),
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.08f)
+                                            ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .clickable { onSaveSettings(settings.copy(appFont = font)) }
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(40.dp)
+                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .background(Color.Black.copy(alpha = 0.45f)),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        text = "Aa",
+                                                        fontFamily = fontFamilyFor(font),
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 16.sp,
+                                                        color = if (selected) MaterialTheme.colorScheme.primary else Color.White
+                                                    )
+                                                }
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = font.label,
+                                                        fontFamily = fontFamilyFor(font),
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = NuvioTextPrimary
+                                                    )
+                                                    Text(
+                                                        text = font.tagline,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = NuvioTextSecondary
+                                                    )
+                                                }
+                                                if (selected) {
+                                                    Icon(
+                                                        Icons.Rounded.Check,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.primary
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        SettingsSectionBlock("SURFACE & EFFECTS") {
                             NuvioSettingsGroup {
                                 NuvioToggleRow(
+                                    title = "AMOLED Pure Black",
+                                    subtitle = "True #000000 OLED canvas with dark glass surfaces",
+                                    checked = settings.amoledBlack,
+                                    onCheckedChange = { onSaveSettings(settings.copy(amoledBlack = it)) }
+                                )
+                                NuvioSettingsDivider()
+                                NuvioToggleRow(
+                                    title = "NEW / SOON Release Tags",
+                                    subtitle = "Show release status pills on Hero and posters",
+                                    checked = settings.showNewSoonTags,
+                                    onCheckedChange = { onSaveSettings(settings.copy(showNewSoonTags = it)) }
+                                )
+                                NuvioSettingsDivider()
+                                NuvioToggleRow(
                                     title = "Glass & Blur Surfaces",
-                                    subtitle = "Translucent floating nav bar & atmospheric fades",
+                                    subtitle = "Frosted Haze floating navigation bar & edges",
                                     checked = settings.enableBlurEffects,
                                     onCheckedChange = { onSaveSettings(settings.copy(enableBlurEffects = it)) }
                                 )
@@ -1922,15 +2041,27 @@ private fun SettingsSectionBlock(
     title: String,
     content: @Composable () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = title,
-            fontSize = 11.sp,
-            letterSpacing = 1.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = NuvioTextSecondary,
-            modifier = Modifier.padding(horizontal = 6.dp)
-        )
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            modifier = Modifier.padding(horizontal = 4.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(13.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+            Text(
+                text = title,
+                fontSize = 11.sp,
+                letterSpacing = 1.sp,
+                fontWeight = FontWeight.Bold,
+                color = NuvioTextSecondary
+            )
+        }
         content()
     }
 }
@@ -1941,8 +2072,8 @@ private fun NuvioSettingsGroup(
 ) {
     Surface(
         color = NuvioSurface,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.08f)),
+        shape = RoundedCornerShape(24.dp),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(content = content)
@@ -1953,8 +2084,8 @@ private fun NuvioSettingsGroup(
 private fun NuvioSettingsDivider() {
     HorizontalDivider(
         color = Color.White.copy(alpha = 0.06f),
-        thickness = 0.5.dp,
-        modifier = Modifier.padding(horizontal = 16.dp)
+        thickness = 0.75.dp,
+        modifier = Modifier.padding(horizontal = 18.dp)
     )
 }
 
@@ -1963,6 +2094,7 @@ private fun NuvioNavigationRow(
     title: String,
     description: String?,
     icon: ImageVector,
+    pillText: String? = null,
     onClick: () -> Unit
 ) {
     Row(
@@ -1975,17 +2107,19 @@ private fun NuvioNavigationRow(
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                .size(44.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                .border(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f), RoundedCornerShape(14.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
         }
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
                 color = NuvioTextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -1997,6 +2131,22 @@ private fun NuvioNavigationRow(
                     color = NuvioTextSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (!pillText.isNullOrBlank()) {
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .border(0.5.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = pillText,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = NuvioTextPrimary
                 )
             }
         }

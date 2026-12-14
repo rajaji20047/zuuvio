@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 enum class AccentPreset(val label: String, val colorHex: Long) {
+    REIKAI("Reikai Red", 0xFFF4161A),
     VIOLET("Zuuvio Violet", 0xFF7C4DFF),
     CRIMSON("Crimson", 0xFFE50914),
     OCEAN("Ocean", 0xFF0A84FF),
@@ -14,6 +15,14 @@ enum class AccentPreset(val label: String, val colorHex: Long) {
     ARCTIC("Arctic Blue", 0xFF64D2FF),
     SUNSET("Sunset", 0xFFFF6B4A),
     GRAPHITE("Monochrome", 0xFFE5E5EA)
+}
+
+@Serializable
+enum class AppFont(val label: String, val tagline: String) {
+    JETBRAINS_SANS("JetBrains Sans", "Default"),
+    GOOGLE_SANS_FLEX("Google Sans Flex", "Rounded, friendly"),
+    PLUS_JAKARTA("Plus Jakarta Sans", "Warm & geometric"),
+    SYSTEM("System", "Device default")
 }
 
 @Serializable
@@ -94,9 +103,12 @@ data class UserProfile(
 @Serializable
 data class AppSettings(
     // Appearance & Look
-    val accentPreset: AccentPreset = AccentPreset.VIOLET,
+    val accentPreset: AccentPreset = AccentPreset.REIKAI,
     val customAccentHex: String = "",
     val enableBlurEffects: Boolean = true,
+    val appFont: AppFont = AppFont.JETBRAINS_SANS,
+    val amoledBlack: Boolean = true,
+    val showNewSoonTags: Boolean = true,
 
     // Layout (Homescreen & Details)
     val showHeroBanner: Boolean = true,

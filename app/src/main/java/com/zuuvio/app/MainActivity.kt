@@ -45,6 +45,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -54,8 +55,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -85,9 +90,11 @@ import com.zuuvio.app.ui.screens.HomeScreen
 import com.zuuvio.app.ui.screens.LibraryScreen
 import com.zuuvio.app.ui.screens.PersonDetailScreen
 import com.zuuvio.app.ui.screens.PlayerScreen
+import com.zuuvio.app.ui.screens.ProfileHubScreen
 import com.zuuvio.app.ui.screens.ProfilePickerScreen
 import com.zuuvio.app.ui.screens.SearchScreen
 import com.zuuvio.app.ui.screens.SettingsScreen
+import com.zuuvio.app.ui.theme.LocalHaze
 import com.zuuvio.app.ui.theme.NuvioBg
 import com.zuuvio.app.ui.theme.NuvioSurface
 import com.zuuvio.app.ui.theme.NuvioSurfaceElevated
@@ -95,11 +102,14 @@ import com.zuuvio.app.ui.theme.NuvioTextPrimary
 import com.zuuvio.app.ui.theme.NuvioTextSecondary
 import com.zuuvio.app.ui.theme.NuvioTheme
 import com.zuuvio.app.ui.viewmodel.MainViewModel
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 private sealed class AppRoute(val route: String, val label: String, val icon: ImageVector? = null) {
-    data object Home : AppRoute("home", "Home", Icons.Default.Home)
+    data object Home : AppRoute("home", "Movies", Icons.Default.Home)
     data object Search : AppRoute("search", "Search", Icons.Default.Search)
     data object Library : AppRoute("library", "Library", Icons.Default.Bookmarks)
+    data object ProfileHub : AppRoute("profile_hub", "Profile", Icons.Default.Settings)
     data object Settings : AppRoute("settings", "Settings", Icons.Default.Settings)
     data object Addons : AppRoute("addons", "Addons")
     data object Detail : AppRoute("detail", "Detail")
@@ -156,7 +166,11 @@ class MainActivity : ComponentActivity() {
                 ZuuvioLayout.setMode(settings.layoutMode)
                 ZuuvioHaptics.enabled = settings.enableHaptics
             }
-            NuvioTheme(accentColor = Color(settings.resolvedAccentColorHex())) {
+            NuvioTheme(
+                accentColor = Color(settings.resolvedAccentColorHex()),
+                appFont = settings.appFont,
+                amoledBlack = settings.amoledBlack
+            ) {
                 NuvioAppRoot(vm)
             }
         }
@@ -206,25 +220,47 @@ private fun NuvioAppRoot(vm: MainViewModel) {
 
     var actionSheetItem by remember { mutableStateOf<MediaItem?>(null) }
     var actionSheetProgress by remember { mutableStateOf<WatchProgress?>(null) }
+    var navBarCollapsed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(currentRoute) {
+        navBarCollapsed = false
+    }
+
+    val barCollapseConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < -10f) navBarCollapsed = true
+                else if (available.y > 10f) navBarCollapsed = false
+                return Offset.Zero
+            }
+        }
+    }
+
+    val hazeState = rememberHazeState()
+    val totalSourcesCount = addons.size + installedCsIds.size + installedNuvioIds.size
 
     val floatingTabs = listOf(
         FloatingNavItem(AppRoute.Home.route, AppRoute.Home.label, Icons.Default.Home),
         FloatingNavItem(AppRoute.Search.route, AppRoute.Search.label, Icons.Default.Search),
         FloatingNavItem(AppRoute.Library.route, AppRoute.Library.label, Icons.Default.Bookmarks),
-        FloatingNavItem(AppRoute.Settings.route, "Profile", Icons.Default.Settings, isProfileTab = true)
+        FloatingNavItem(AppRoute.ProfileHub.route, AppRoute.ProfileHub.label, Icons.Default.Settings, isProfileTab = true)
     )
     val showFloatingBar = currentRoute in floatingTabs.map { it.route }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(NuvioBg)
-    ) {
-        NavHost(
-            navController = navController,
-            startDestination = AppRoute.Home.route,
-            modifier = Modifier.fillMaxSize()
+    CompositionLocalProvider(LocalHaze provides hazeState) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .nestedScroll(barCollapseConnection)
         ) {
+            NavHost(
+                navController = navController,
+                startDestination = AppRoute.Home.route,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hazeSource(state = hazeState)
+            ) {
             composable(AppRoute.Home.route) {
                 HomeScreen(
                     settings = settings,
@@ -257,6 +293,29 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                             posterUrl = progress.posterUrl,
                             backdropUrl = progress.backdropUrl
                         )
+                    },
+                    onHeroPlay = { item ->
+                        vm.openDetail(item)
+                        navController.navigate(AppRoute.Detail.route)
+                    },
+                    onHeroWatchlist = vm::toggleWatchlist,
+                    onOpenSearch = {
+                        navController.navigate(AppRoute.Search.route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    onOpenDownloads = { navController.navigate(AppRoute.Addons.route) },
+                    onOpenLanguageFeed = { lang ->
+                        vm.openLanguageFeed(lang) {
+                            navController.navigate(AppRoute.Catalog.route)
+                        }
+                    },
+                    onOpenGenreFeed = { genre ->
+                        vm.openGenreFeed(genre) {
+                            navController.navigate(AppRoute.Catalog.route)
+                        }
                     }
                 )
             }
@@ -315,10 +374,41 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                 )
             }
 
+            composable(AppRoute.ProfileHub.route) {
+                ProfileHubScreen(
+                    activeProfile = activeProfile,
+                    allProfiles = profiles,
+                    watchlist = library.watchlist,
+                    continueWatching = library.continueWatching,
+                    watchedIds = library.watchedIds,
+                    totalSourcesCount = totalSourcesCount,
+                    onSwitchProfile = { profile -> vm.selectProfile(profile.id) },
+                    onOpenProfilesManager = { navController.navigate(AppRoute.Profiles.route) },
+                    onOpenSettings = { navController.navigate(AppRoute.Settings.route) },
+                    onOpenAddons = { navController.navigate(AppRoute.Addons.route) },
+                    onOpenLibrary = {
+                        navController.navigate(AppRoute.Library.route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    onItemClick = { item ->
+                        vm.openDetail(item)
+                        navController.navigate(AppRoute.Detail.route)
+                    },
+                    onResumeProgress = { progress ->
+                        vm.resumeWatchProgress(progress)
+                        navController.navigate(AppRoute.Player.route)
+                    },
+                    onRemoveProgress = { progress -> vm.removeProgress(progress.mediaId) }
+                )
+            }
+
             composable(AppRoute.Settings.route) {
                 SettingsScreen(
                     activeProfile = activeProfile,
-                    addonsCount = addons.size,
+                    addonsCount = totalSourcesCount,
                     settings = settings,
                     statusMessage = settingsMessage,
                     exportedBackupJson = exportedBackupJson,
@@ -344,7 +434,8 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                     onRenameCatalog = vm::renameCatalog,
                     onMoveCatalog = vm::moveCatalog,
                     onResetCatalogs = vm::resetCatalogConfigs,
-                    onResetSourceHealth = vm::resetSourceHealth
+                    onResetSourceHealth = vm::resetSourceHealth,
+                    onBack = { navController.popBackStack() }
                 )
             }
 
@@ -590,9 +681,11 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                         restoreState = true
                     }
                 },
+                collapsed = navBarCollapsed,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
+    }
     }
 
     // Long-Press Action Sheet (Nuvio MediaActionOverlay / ContinueWatchingActionSheet)

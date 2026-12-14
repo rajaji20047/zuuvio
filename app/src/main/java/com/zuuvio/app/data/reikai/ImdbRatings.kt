@@ -100,7 +100,7 @@ object ImdbRatings {
                 JSONObject(Http.get("https://api.imdbapi.dev/titles/$id", timeoutMs = 8_000))
                     .optJSONObject("rating")?.optDouble("aggregateRating", 0.0)
             }
-            if (r2 != null && r > 0) return r2 to true
+            if (r2 != null && r2 > 0) return r2 to true
         }
         val tmdb = if (ids.tmdbVotes >= MIN_TMDB_VOTES) ids.tmdbScore else 0.0
         if (tmdb > 0) return (Math.round(tmdb * 10) / 10.0) to false

@@ -1,10 +1,20 @@
 package com.zuuvio.app.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,20 +22,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -33,11 +39,14 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -46,311 +55,626 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import com.zuuvio.app.model.CardStyle
-import com.zuuvio.app.model.CatalogRow
-import com.zuuvio.app.model.HeroStyle
+import coil.compose.SubcomposeAsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
+import com.zuuvio.app.R
 import com.zuuvio.app.model.MediaItem
+import com.zuuvio.app.model.MediaType
 import com.zuuvio.app.model.WatchProgress
-import com.zuuvio.app.ui.theme.NuvioAccentGold
-import com.zuuvio.app.ui.theme.NuvioBg
+import com.zuuvio.app.data.reikai.Haptic
+import com.zuuvio.app.data.reikai.ZuuvioHaptics
+import com.zuuvio.app.ui.theme.NuvioBorder
 import com.zuuvio.app.ui.theme.NuvioSurface
 import com.zuuvio.app.ui.theme.NuvioSurfaceElevated
 import com.zuuvio.app.ui.theme.NuvioTextPrimary
 import com.zuuvio.app.ui.theme.NuvioTextSecondary
 import kotlinx.coroutines.delay
-import java.util.Locale
+import java.util.Calendar
 
 @Composable
-fun rememberNuvioSafeBottomPadding(extraBottom: Dp = 88.dp): Dp {
+fun rememberNuvioSafeBottomPadding(extraBottom: Dp = 96.dp): Dp {
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     return navBottom + extraBottom
 }
 
-@Composable
 fun Modifier.nuvioTopSafePadding(): Modifier =
-    this.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-        .padding(top = 4.dp)
+    this.statusBarsPadding()
 
 @Composable
 fun ZuuvioAsyncImage(
-    primaryUrl: String?,
-    fallbackUrl: String? = null,
-    contentDescription: String,
+    url: String?,
+    contentDescription: String?,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
+    alignment: Alignment = Alignment.Center,
     fallbackTitle: String? = null
 ) {
-    val candidates = remember(primaryUrl, fallbackUrl) {
-        buildList {
-            fun addWithMirrors(url: String?) {
-                if (url.isNullOrBlank()) return
-                val clean = url.trim().replace("http://images.metahub.space", "https://images.metahub.space")
-                add(clean)
-                if ("images.metahub.space" in clean) {
-                    add(clean.replace("images.metahub.space", "live.metahub.space"))
-                } else if ("live.metahub.space" in clean) {
-                    add(clean.replace("live.metahub.space", "images.metahub.space"))
-                }
+    val context = LocalContext.current
+    if (url.isNullOrBlank()) {
+        Box(
+            modifier = modifier.background(
+                Brush.verticalGradient(
+                    listOf(NuvioSurfaceElevated, NuvioSurface)
+                )
+            ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (!fallbackTitle.isNullOrBlank()) {
+                Text(
+                    text = fallbackTitle.take(28),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = NuvioTextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(10.dp)
+                )
             }
-            addWithMirrors(primaryUrl)
-            addWithMirrors(fallbackUrl)
-        }.distinct()
+        }
+        return
     }
 
-    var candidateIndex by remember(candidates) { mutableIntStateOf(0) }
-    val activeUrl = candidates.getOrNull(candidateIndex)
+    val request = remember(url) {
+        ImageRequest.Builder(context)
+            .data(url)
+            .crossfade(220)
+            .allowHardware(true)
+            .precision(Precision.INEXACT)
+            .build()
+    }
 
-    Box(modifier = modifier.background(NuvioSurface)) {
-        if (!fallbackTitle.isNullOrBlank()) {
-            Text(
-                text = fallbackTitle,
-                style = MaterialTheme.typography.labelMedium,
-                color = NuvioTextSecondary.copy(alpha = 0.65f),
-                textAlign = TextAlign.Center,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
+    SubcomposeAsyncImage(
+        model = request,
+        contentDescription = contentDescription,
+        contentScale = contentScale,
+        alignment = alignment,
+        modifier = modifier,
+        loading = {
+            Box(
                 modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(10.dp)
+                    .fillMaxSize()
+                    .background(NuvioSurfaceElevated)
             )
+        },
+        error = {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(NuvioSurface),
+                contentAlignment = Alignment.Center
+            ) {
+                if (!fallbackTitle.isNullOrBlank()) {
+                    Text(
+                        text = fallbackTitle.take(24),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NuvioTextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(8.dp)
+                    )
+                }
+            }
         }
-        if (activeUrl != null) {
-            AsyncImage(
-                model = activeUrl,
-                contentDescription = contentDescription,
-                contentScale = contentScale,
-                onError = {
-                    if (candidateIndex + 1 < candidates.size) {
-                        candidateIndex++
-                    }
-                },
-                modifier = Modifier.fillMaxSize()
+    )
+}
+
+/**
+ * Reikai FlixTopBar: Left logo + animated brush-stroke slash screen title,
+ * Right dark frosted glass icon buttons (Downloads & Search by default).
+ */
+@Composable
+fun ReikaiTopBar(
+    title: String = "Movies",
+    onOpenSearch: (() -> Unit)? = null,
+    onOpenDownloads: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    trailingContent: (@Composable () -> Unit)? = null
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val view = LocalView.current
+    val drawProgress = remember(title) { Animatable(0f) }
+    LaunchedEffect(title) {
+        drawProgress.snapTo(0f)
+        drawProgress.animateTo(1f, tween(durationMillis = 520, easing = FastOutSlowInEasing))
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .nuvioTopSafePadding()
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.ic_zuuvio_logo),
+                contentDescription = "Zuuvio",
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(9.dp))
             )
+            Box(
+                modifier = Modifier
+                    .drawBehind {
+                        val p = drawProgress.value
+                        if (p > 0f) {
+                            val w = size.width
+                            val h = size.height
+                            // Subtle Reikai accent brush underline + blade
+                            val underline = Path().apply {
+                                moveTo(0f, h + 3.dp.toPx())
+                                lineTo(w * p, h + 1.5.dp.toPx())
+                            }
+                            drawPath(
+                                path = underline,
+                                color = accent.copy(alpha = 0.9f),
+                                style = Stroke(
+                                    width = 3.dp.toPx(),
+                                    cap = StrokeCap.Round,
+                                    join = StrokeJoin.Round
+                                )
+                            )
+                            val bladeStart = Offset(-3.dp.toPx(), h * 0.85f)
+                            val bladeEnd = Offset(
+                                bladeStart.x + (w + 6.dp.toPx()) * p,
+                                bladeStart.y - (h * 0.55f) * p
+                            )
+                            drawLine(
+                                color = accent.copy(alpha = 0.28f),
+                                start = bladeStart,
+                                end = bladeEnd,
+                                strokeWidth = 4.dp.toPx(),
+                                cap = StrokeCap.Round
+                            )
+                        }
+                    }
+            ) {
+                Text(
+                    text = title,
+                    color = Color.White,
+                    fontSize = 25.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.5).sp
+                )
+            }
+        }
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (trailingContent != null) {
+                trailingContent()
+            }
+            if (onOpenDownloads != null) {
+                ReikaiGlassCircleIconButton(
+                    onClick = {
+                        ZuuvioHaptics.perform(view, Haptic.TICK)
+                        onOpenDownloads()
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Download,
+                        contentDescription = "Sources & Downloads",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            if (onOpenSearch != null) {
+                ReikaiGlassCircleIconButton(
+                    onClick = {
+                        ZuuvioHaptics.perform(view, Haptic.TICK)
+                        onOpenSearch()
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = "Search",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-fun HeroSpotlightCarousel(
-    items: List<MediaItem>,
-    showRatings: Boolean,
-    heroStyle: HeroStyle = HeroStyle.FULL_BLEED,
-    showOverview: Boolean = true,
-    onItemClick: (MediaItem) -> Unit,
+fun ReikaiGlassCircleIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 42.dp,
+    content: @Composable () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.90f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "glassBtnScale"
+    )
+    Box(
+        modifier = modifier
+            .size(size)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.56f))
+            .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        content()
+    }
+}
+
+/**
+ * Reikai SectionHeader: left vertical accent bar (3.5.dp x 16.dp) + bold title + "See all >" link.
+ */
+@Composable
+fun ReikaiSectionHeader(
+    title: String,
+    subtitle: String? = null,
+    onActionClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    if (items.isEmpty()) return
-    val heroItems = items.take(6)
-    val pagerState = rememberPagerState(pageCount = { heroItems.size })
-    val isCardStyle = heroStyle == HeroStyle.CARD
-    val statusTop = WindowInsets.safeDrawing.only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding()
+    val accent = MaterialTheme.colorScheme.primary
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f, fill = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(3.5.dp)
+                    .height(17.dp)
+                    .clip(CircleShape)
+                    .background(accent)
+            )
+            Spacer(Modifier.width(9.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = NuvioTextPrimary,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
 
-    LaunchedEffect(heroItems.size) {
-        if (heroItems.size > 1) {
+        if (subtitle != null && onActionClick != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(onClick = onActionClick)
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = NuvioTextSecondary,
+                    fontWeight = FontWeight.Medium
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = NuvioTextSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Reikai Hero Spotlight Carousel:
+ * Full-bleed edge-to-edge backdrop -> multi-stop fade into #000000 -> NEW/SOON pill & IMDb yellow badge ->
+ * 29.sp ExtraBold Title -> 2-line Overview -> White stadium "View details" CTA pill + "..." button -> HeroDots.
+ */
+@Composable
+fun HeroSpotlightCarousel(
+    items: List<MediaItem>,
+    onPlay: (MediaItem) -> Unit,
+    onInfo: (MediaItem) -> Unit,
+    onWatchlist: (MediaItem) -> Unit,
+    isSaved: (MediaItem) -> Boolean,
+    showNewSoonTags: Boolean = true,
+    showHeroOverview: Boolean = true,
+    showRatingBadges: Boolean = true,
+    heroHeight: Dp = 520.dp
+) {
+    if (items.isEmpty()) return
+    val view = LocalView.current
+    val accent = MaterialTheme.colorScheme.primary
+    val bgColor = MaterialTheme.colorScheme.background
+    val pagerState = rememberPagerState(pageCount = { items.size })
+
+    LaunchedEffect(items.size) {
+        if (items.size > 1) {
             while (true) {
-                delay(7500L)
-                val next = (pagerState.currentPage + 1) % heroItems.size
+                delay(7000)
+                val next = (pagerState.currentPage + 1) % items.size
                 pagerState.animateScrollToPage(next)
             }
         }
     }
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(heroHeight)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (isCardStyle) Modifier.padding(top = statusTop + 12.dp, start = 20.dp, end = 20.dp)
-                    else Modifier
-                )
-                .height(if (isCardStyle) 460.dp else 540.dp)
-                .clip(
-                    if (isCardStyle) RoundedCornerShape(24.dp)
-                    else RoundedCornerShape(0.dp)
-                )
-        ) {
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier.fillMaxSize()
-            ) { page ->
-                val item = heroItems[page]
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize()
+        ) { page ->
+            val item = items[page]
+            val heroUrl = item.backdropUrl ?: item.posterUrl
+            val saved = isSaved(item)
+            val statusBadge = if (showNewSoonTags) resolveReleaseTag(item.year) else null
 
+            Box(modifier = Modifier.fillMaxSize()) {
+                ZuuvioAsyncImage(
+                    url = heroUrl,
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.TopCenter,
+                    fallbackTitle = item.title,
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                // Reikai top vignette (so top bar stays legible) + bottom smooth fade to pure black
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .clickable { onItemClick(item) }
-                ) {
-                    ZuuvioAsyncImage(
-                        primaryUrl = item.backdropUrl ?: item.posterUrl,
-                        fallbackUrl = item.posterUrl,
-                        contentDescription = item.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    0.0f to Color.Black.copy(alpha = 0.55f),
-                                    0.22f to Color.Transparent,
-                                    0.58f to Color.Black.copy(alpha = 0.45f),
-                                    0.82f to NuvioBg.copy(alpha = 0.88f),
-                                    1.0f to NuvioBg
-                                )
+                        .background(
+                            Brush.verticalGradient(
+                                0.0f to Color.Black.copy(alpha = 0.56f),
+                                0.25f to Color.Transparent,
+                                0.48f to Color.Transparent,
+                                0.72f to bgColor.copy(alpha = 0.72f),
+                                0.88f to bgColor.copy(alpha = 0.96f),
+                                1.0f to bgColor
                             )
-                    )
-
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 14.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = item.title,
-                            style = MaterialTheme.typography.headlineLarge.copy(fontSize = 30.sp),
-                            fontWeight = FontWeight.ExtraBold,
-                            color = NuvioTextPrimary,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
                         )
+                )
 
-                        // Nuvio-style Rating + Meta line
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (showRatings && item.rating != null) {
-                                Surface(
-                                    color = NuvioAccentGold.copy(alpha = 0.18f),
-                                    shape = RoundedCornerShape(6.dp)
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, bottom = 42.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Metadata row: NEW/SOON pill + IMDb rating badge + MediaType • Year
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (statusBadge != null) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (statusBadge == "NEW") accent else Color(0xFF3F51B5))
+                                    .padding(horizontal = 7.dp, vertical = 2.5.dp)
+                            ) {
+                                Text(
+                                    text = statusBadge,
+                                    color = Color.White,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.5.sp
+                                )
+                            }
+                        }
+                        if (showRatingBadges) {
+                            item.rating?.let { r ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color.White.copy(alpha = 0.12f))
+                                        .padding(horizontal = 6.dp, vertical = 2.5.dp)
                                 ) {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.rating_imdb),
+                                        contentDescription = "IMDb",
+                                        modifier = Modifier.height(12.dp),
+                                        contentScale = ContentScale.Fit
+                                    )
                                     Text(
-                                        text = "IMDb ${String.format(Locale.US, "%.1f", item.rating)}",
+                                        text = "%.1f".format(r),
+                                        color = Color.White,
                                         fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = NuvioAccentGold,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        fontWeight = FontWeight.Bold
                                     )
                                 }
                             }
-                            val metaParts = buildList {
-                                add(item.type.label)
-                                if (item.genres.isNotEmpty()) add(item.genres.take(2).joinToString(" • "))
-                                item.year?.let { add(it) }
-                            }
-                            Text(
-                                text = metaParts.joinToString(" • "),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = NuvioTextPrimary.copy(alpha = 0.88f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
                         }
+                        val meta = buildList {
+                            add(if (item.type == MediaType.MOVIE) "Movie" else "Series")
+                            item.year?.let { add(it) }
+                            if (item.genres.isNotEmpty()) add(item.genres.first())
+                        }.joinToString(" • ")
+                        Text(
+                            text = meta,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
 
-                        // Compact Nuvio status pill
+                    // Bold Title
+                    Text(
+                        text = item.title,
+                        color = Color.White,
+                        fontSize = 29.sp,
+                        lineHeight = 33.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    if (showHeroOverview && item.overview.isNotBlank()) {
+                        Text(
+                            text = item.overview,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.74f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Spacer(Modifier.height(2.dp))
+
+                    // Reikai CTAs: White stadium pill "View details" + secondary quick-play & bookmark glass circles
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        val ctaInteraction = remember { MutableInteractionSource() }
+                        val ctaPressed by ctaInteraction.collectIsPressedAsState()
+                        val ctaScale by animateFloatAsState(
+                            targetValue = if (ctaPressed) 0.94f else 1f,
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            label = "heroCtaScale"
+                        )
                         Surface(
-                            color = Color.White.copy(alpha = 0.08f),
-                            shape = CircleShape,
-                            modifier = Modifier.border(0.75.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                        ) {
-                            Text(
-                                text = "${item.type.label.uppercase()}  |  RELEASED",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 0.6.sp,
-                                color = NuvioTextPrimary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-
-                        if (showOverview && item.overview.isNotBlank()) {
-                            Text(
-                                text = item.overview,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontSize = 13.sp,
-                                color = NuvioTextSecondary,
-                                textAlign = TextAlign.Center,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        // Sleek Nuvio "Details" glass pill button
-                        Surface(
-                            color = Color.White.copy(alpha = 0.14f),
+                            color = Color.White,
                             shape = CircleShape,
                             modifier = Modifier
-                                .padding(top = 4.dp)
+                                .height(46.dp)
+                                .graphicsLayer { scaleX = ctaScale; scaleY = ctaScale }
                                 .clip(CircleShape)
-                                .border(0.85.dp, Color.White.copy(alpha = 0.24f), CircleShape)
-                                .clickable { onItemClick(item) }
+                                .clickable(interactionSource = ctaInteraction, indication = null) {
+                                    ZuuvioHaptics.perform(view, Haptic.CLICK)
+                                    onInfo(item)
+                                }
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = 22.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Info,
-                                    contentDescription = "Details",
-                                    tint = NuvioTextPrimary,
-                                    modifier = Modifier.size(18.dp)
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = null,
+                                    tint = Color.Black,
+                                    modifier = Modifier.size(20.dp)
                                 )
                                 Text(
-                                    text = "Details",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                    color = NuvioTextPrimary
+                                    text = "View details",
+                                    color = Color.Black,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp
                                 )
                             }
+                        }
+
+                        // Instant Play circle
+                        ReikaiGlassCircleIconButton(
+                            size = 46.dp,
+                            onClick = {
+                                ZuuvioHaptics.perform(view, Haptic.CLICK)
+                                onPlay(item)
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.MoreHoriz,
+                                contentDescription = "Quick Play",
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+
+                        // Bookmark toggle circle
+                        ReikaiGlassCircleIconButton(
+                            size = 46.dp,
+                            onClick = {
+                                ZuuvioHaptics.perform(view, Haptic.TICK)
+                                onWatchlist(item)
+                            }
+                        ) {
+                            Icon(
+                                imageVector = if (saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                contentDescription = if (saved) "Saved" else "Save",
+                                tint = if (saved) accent else Color.White,
+                                modifier = Modifier.size(21.dp)
+                            )
                         }
                     }
                 }
             }
         }
 
-        if (heroItems.size > 1) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(top = 8.dp)
+        // Reikai HeroDots capsule at bottom center
+        if (items.size > 1) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 12.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .border(0.5.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
-                repeat(heroItems.size) { index ->
-                    val active = pagerState.currentPage == index
-                    Box(
-                        modifier = Modifier
-                            .height(6.dp)
-                            .width(if (active) 20.dp else 6.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (active) Color.White
-                                else Color.White.copy(alpha = 0.3f)
-                            )
-                    )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    repeat(items.size.coerceAtMost(8)) { index ->
+                        val selected = pagerState.currentPage == index
+                        val dotWidth by animateDpAsState(
+                            targetValue = if (selected) 24.dp else 6.dp,
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            label = "heroDotW"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .height(6.dp)
+                                .width(dotWidth)
+                                .clip(CircleShape)
+                                .background(
+                                    if (selected) Color.White
+                                    else Color.White.copy(alpha = 0.34f)
+                                )
+                        )
+                    }
                 }
             }
         }
@@ -359,63 +683,41 @@ fun HeroSpotlightCarousel(
 
 @Composable
 fun MediaPosterRow(
-    row: CatalogRow,
-    cardStyle: CardStyle = CardStyle.POSTER,
-    showRatingBadges: Boolean = true,
-    hideCardLabels: Boolean = false,
+    title: String,
+    subtitle: String? = null,
+    items: List<MediaItem>,
     watchedIds: Set<String> = emptySet(),
-    onHeaderClick: (() -> Unit)? = null,
+    showTitleUnderPoster: Boolean = true,
+    showNewSoonTags: Boolean = true,
+    showRatingBadges: Boolean = true,
+    isLandscape: Boolean = false,
     onItemClick: (MediaItem) -> Unit,
-    onItemLongClick: ((MediaItem) -> Unit)? = null
+    onItemLongClick: ((MediaItem) -> Unit)? = null,
+    onSeeAll: (() -> Unit)? = null
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (onHeaderClick != null) Modifier.clickable(onClick = onHeaderClick) else Modifier)
-                .padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = row.title,
-                style = MaterialTheme.typography.titleLarge,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = NuvioTextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            Box(
-                modifier = Modifier
-                    .size(26.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.1f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.Default.ChevronRight,
-                    contentDescription = "See all",
-                    tint = NuvioTextPrimary,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
+    if (items.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ReikaiSectionHeader(
+            title = title,
+            subtitle = if (onSeeAll != null) (subtitle ?: "See all") else null,
+            onActionClick = onSeeAll
+        )
 
         LazyRow(
             contentPadding = PaddingValues(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(row.items, key = { "${row.id}_${it.id}" }) { item ->
+            items(items, key = { "${it.type}_${it.id}" }) { item ->
                 MediaPosterCard(
                     item = item,
-                    cardStyle = cardStyle,
-                    showRatingBadge = showRatingBadges,
-                    hideLabel = hideCardLabels,
                     isWatched = item.id in watchedIds,
+                    width = if (isLandscape) 196.dp else 122.dp,
+                    aspectRatio = if (isLandscape) 16f / 9f else 2f / 3f,
+                    showTitleUnderPoster = showTitleUnderPoster,
+                    showNewSoonTag = showNewSoonTags,
+                    showRatingBadge = showRatingBadges,
                     onClick = { onItemClick(item) },
-                    onLongClick = onItemLongClick?.let { cb -> { cb(item) } }
+                    onLongClick = { onItemLongClick?.invoke(item) }
                 )
             }
         }
@@ -426,101 +728,136 @@ fun MediaPosterRow(
 @Composable
 fun MediaPosterCard(
     item: MediaItem,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    cardStyle: CardStyle = CardStyle.POSTER,
-    showRatingBadge: Boolean = true,
-    hideLabel: Boolean = false,
     isWatched: Boolean = false,
+    width: Dp = 122.dp,
+    aspectRatio: Float = 2f / 3f,
+    showTitleUnderPoster: Boolean = true,
+    showNewSoonTag: Boolean = true,
+    showRatingBadge: Boolean = true,
+    onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null
 ) {
-    val cardWidth = if (cardStyle == CardStyle.LANDSCAPE) 210.dp else 110.dp
-    val ratio = if (cardStyle == CardStyle.LANDSCAPE) 16f / 9f else 2f / 3f
-    val imageModel = if (cardStyle == CardStyle.LANDSCAPE) {
-        item.backdropUrl ?: item.posterUrl
-    } else {
-        item.posterUrl ?: item.backdropUrl
-    }
+    val accent = MaterialTheme.colorScheme.primary
+    val view = LocalView.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.94f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "posterScale"
+    )
+    val releaseTag = if (showNewSoonTag) resolveReleaseTag(item.year) else null
 
     Column(
-        modifier = modifier
-            .width(cardWidth)
+        modifier = Modifier
+            .width(width)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
             .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick
+                interactionSource = interaction,
+                indication = null,
+                onClick = {
+                    ZuuvioHaptics.perform(view, Haptic.TICK)
+                    onClick()
+                },
+                onLongClick = {
+                    ZuuvioHaptics.perform(view, Haptic.HEAVY)
+                    onLongClick?.invoke()
+                }
             ),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(ratio)
-                .clip(RoundedCornerShape(12.dp))
-                .background(NuvioSurface)
-                .border(0.75.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
+                .aspectRatio(aspectRatio)
+                .clip(RoundedCornerShape(18.dp))
+                .background(NuvioSurfaceElevated)
+                .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
         ) {
             ZuuvioAsyncImage(
-                primaryUrl = imageModel,
-                fallbackUrl = if (cardStyle == CardStyle.LANDSCAPE) item.posterUrl else item.backdropUrl,
+                url = if (aspectRatio > 1f) (item.backdropUrl ?: item.posterUrl) else item.posterUrl,
                 contentDescription = item.title,
-                contentScale = ContentScale.Crop,
                 fallbackTitle = item.title,
                 modifier = Modifier.fillMaxSize()
             )
-            if (isWatched) {
+
+            // Top-left NEW / SOON pill
+            if (releaseTag != null) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(6.dp)
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.92f)),
-                    contentAlignment = Alignment.Center
+                        .padding(7.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (releaseTag == "NEW") accent else Color(0xFF3F51B5))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
-                    Icon(Icons.Default.Check, contentDescription = "Watched", tint = Color.White, modifier = Modifier.size(12.dp))
-                }
-            }
-        }
-
-        if (!hideLabel) {
-            Text(
-                text = item.title,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = NuvioTextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            val genreText = item.genres.firstOrNull() ?: item.type.label
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = genreText,
-                    fontSize = 11.sp,
-                    color = NuvioTextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                if (showRatingBadge && item.rating != null) {
-                    Text("•", fontSize = 11.sp, color = NuvioTextSecondary)
-                    Icon(Icons.Default.Star, contentDescription = null, tint = NuvioAccentGold, modifier = Modifier.size(11.dp))
                     Text(
-                        text = String.format(Locale.US, "%.1f", item.rating),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = NuvioTextSecondary
+                        text = releaseTag,
+                        color = Color.White,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
                 }
             }
+
+            // Top-right IMDb Rating Pill (Reikai style)
+            if (showRatingBadge) {
+                item.rating?.takeIf { it > 0.0 }?.let { r ->
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(7.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(Color.Black.copy(alpha = 0.72f))
+                            .padding(horizontal = 5.dp, vertical = 2.5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.rating_imdb),
+                            contentDescription = null,
+                            modifier = Modifier.height(10.dp),
+                            contentScale = ContentScale.Fit
+                        )
+                        Text(
+                            text = "%.1f".format(r),
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            if (isWatched) {
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = "Watched",
+                    tint = Color(0xFF38D399),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(7.dp)
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.7f))
+                )
+            }
+        }
+
+        if (showTitleUnderPoster) {
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.labelLarge,
+                color = NuvioTextPrimary,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             item.year?.let { y ->
                 Text(
                     text = y,
-                    fontSize = 11.sp,
-                    color = NuvioTextSecondary.copy(alpha = 0.8f),
-                    maxLines = 1
+                    style = MaterialTheme.typography.labelSmall,
+                    color = NuvioTextSecondary
                 )
             }
         }
@@ -531,47 +868,63 @@ fun MediaPosterCard(
 @Composable
 fun ContinueWatchingRow(
     items: List<WatchProgress>,
-    onResumeClick: (WatchProgress) -> Unit,
-    onLongClick: ((WatchProgress) -> Unit)? = null
+    onResume: (WatchProgress) -> Unit,
+    onRemove: (WatchProgress) -> Unit
 ) {
     if (items.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            text = "Continue Watching",
-            style = MaterialTheme.typography.titleLarge,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
-            color = NuvioTextPrimary,
-            modifier = Modifier.padding(horizontal = 20.dp)
-        )
+    val accent = MaterialTheme.colorScheme.primary
+    val view = LocalView.current
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ReikaiSectionHeader(title = "Continue watching")
+
         LazyRow(
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(items, key = { "${it.mediaId}_${it.season}_${it.episode}" }) { progress ->
+            items(items, key = { it.mediaId }) { prog ->
+                val interaction = remember { MutableInteractionSource() }
+                val pressed by interaction.collectIsPressedAsState()
+                val scale by animateFloatAsState(
+                    targetValue = if (pressed) 0.95f else 1f,
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    label = "cwScale"
+                )
+                val fraction = if (prog.durationMs > 0L) {
+                    (prog.positionMs.toFloat() / prog.durationMs.toFloat()).coerceIn(0.03f, 1f)
+                } else 0.1f
+                val percentText = "${(fraction * 100).toInt()}% watched"
+
                 Column(
                     modifier = Modifier
-                        .width(210.dp)
+                        .width(226.dp)
+                        .graphicsLayer { scaleX = scale; scaleY = scale }
                         .combinedClickable(
-                            onClick = { onResumeClick(progress) },
-                            onLongClick = onLongClick?.let { cb -> { cb(progress) } }
+                            interactionSource = interaction,
+                            indication = null,
+                            onClick = {
+                                ZuuvioHaptics.perform(view, Haptic.CLICK)
+                                onResume(prog)
+                            },
+                            onLongClick = {
+                                ZuuvioHaptics.perform(view, Haptic.HEAVY)
+                                onRemove(prog)
+                            }
                         ),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(NuvioSurface)
-                            .border(0.75.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(NuvioSurfaceElevated)
+                            .border(0.75.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(16.dp))
                     ) {
                         ZuuvioAsyncImage(
-                            primaryUrl = progress.backdropUrl ?: progress.posterUrl,
-                            fallbackUrl = progress.posterUrl,
-                            contentDescription = progress.title,
-                            contentScale = ContentScale.Crop,
-                            fallbackTitle = progress.title,
+                            url = prog.backdropUrl ?: prog.posterUrl,
+                            contentDescription = prog.title,
+                            fallbackTitle = prog.title,
                             modifier = Modifier.fillMaxSize()
                         )
                         Box(
@@ -579,61 +932,57 @@ fun ContinueWatchingRow(
                                 .fillMaxSize()
                                 .background(
                                     Brush.verticalGradient(
-                                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f))
+                                        listOf(
+                                            Color.Transparent,
+                                            Color.Black.copy(alpha = 0.72f)
+                                        )
                                     )
                                 )
                         )
-                        if (progress.season != null && progress.episode != null) {
-                            Text(
-                                text = "S${progress.season} E${progress.episode}",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .padding(horizontal = 8.dp, vertical = 7.dp)
-                            )
-                        }
+                        // Center Reikai circular play overlay
                         Box(
                             modifier = Modifier
                                 .align(Alignment.Center)
-                                .size(34.dp)
+                                .size(42.dp)
                                 .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.55f))
-                                .border(0.75.dp, Color.White.copy(alpha = 0.3f), CircleShape),
+                                .background(Color.Black.copy(alpha = 0.56f))
+                                .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = "Resume", tint = Color.White, modifier = Modifier.size(18.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = "Resume",
+                                tint = Color.White,
+                                modifier = Modifier.size(24.dp)
+                            )
                         }
                         LinearProgressIndicator(
-                            progress = { progress.progressFraction },
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = Color.White.copy(alpha = 0.25f),
+                            progress = { fraction },
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
-                                .height(3.dp)
+                                .height(3.5.dp),
+                            color = accent,
+                            trackColor = Color.White.copy(alpha = 0.24f)
                         )
                     }
                     Text(
-                        text = progress.title,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        text = prog.title,
+                        style = MaterialTheme.typography.labelLarge,
                         color = NuvioTextPrimary,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    val sub = if (progress.season != null && progress.episode != null) {
-                        "Episode ${progress.episode}"
+                    val epInfo = if (prog.season != null && prog.episode != null) {
+                        "S${prog.season}:E${prog.episode} • $percentText"
                     } else {
-                        "${(progress.progressFraction * 100).toInt()}% watched"
+                        percentText
                     }
                     Text(
-                        text = sub,
-                        fontSize = 11.sp,
-                        color = NuvioTextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        text = epInfo,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NuvioTextSecondary
                     )
                 }
             }
@@ -644,15 +993,26 @@ fun ContinueWatchingRow(
 @Composable
 fun TagBadge(text: String) {
     Surface(
-        color = Color.White.copy(alpha = 0.08f),
-        shape = CircleShape,
-        modifier = Modifier.border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+        color = NuvioSurfaceElevated,
+        shape = RoundedCornerShape(9.dp),
+        modifier = Modifier.border(0.75.dp, NuvioBorder, RoundedCornerShape(9.dp))
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelMedium,
-            color = NuvioTextPrimary,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            style = MaterialTheme.typography.labelSmall,
+            color = NuvioTextSecondary,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
         )
+    }
+}
+
+private fun resolveReleaseTag(year: String?): String? {
+    val parsed = year?.trim()?.take(4)?.toIntOrNull() ?: return null
+    val currentYear = Calendar.getInstance().get(Calendar.YEAR)
+    return when {
+        parsed > currentYear -> "SOON"
+        parsed == currentYear -> "NEW"
+        else -> null
     }
 }
