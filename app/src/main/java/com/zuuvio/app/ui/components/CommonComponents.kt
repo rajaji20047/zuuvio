@@ -301,19 +301,12 @@ fun ReikaiTopBar(
                         if (p > 0f) {
                             val w = size.width
                             val h = size.height
-                            // Subtle Reikai accent brush underline + blade
-                            val underline = Path().apply {
-                                moveTo(0f, h + 3.dp.toPx())
-                                lineTo(w * p, h + 1.5.dp.toPx())
-                            }
-                            drawPath(
-                                path = underline,
+                            drawLine(
                                 color = accent.copy(alpha = 0.9f),
-                                style = Stroke(
-                                    width = 3.dp.toPx(),
-                                    cap = StrokeCap.Round,
-                                    join = StrokeJoin.Round
-                                )
+                                start = Offset(0f, h + 3.dp.toPx()),
+                                end = Offset(w * p, h + 1.5.dp.toPx()),
+                                strokeWidth = 3.dp.toPx(),
+                                cap = StrokeCap.Round
                             )
                             val bladeStart = Offset(-3.dp.toPx(), h * 0.85f)
                             val bladeEnd = Offset(
@@ -335,7 +328,9 @@ fun ReikaiTopBar(
                     color = Color.White,
                     fontSize = 25.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.5).sp
+                    letterSpacing = (-0.5).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -429,7 +424,7 @@ fun ReikaiSectionHeader(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f, fill = false)
+            modifier = Modifier.weight(1f)
         ) {
             Box(
                 modifier = Modifier
@@ -450,18 +445,21 @@ fun ReikaiSectionHeader(
         }
 
         if (subtitle != null && onActionClick != null) {
+            Spacer(Modifier.width(10.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .clip(CircleShape)
                     .clickable(onClick = onActionClick)
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .padding(horizontal = 8.dp, vertical = 5.dp)
             ) {
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.labelMedium,
                     color = NuvioTextSecondary,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Medium,
+                    softWrap = false,
+                    maxLines = 1
                 )
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
@@ -551,7 +549,7 @@ fun HeroSpotlightCarousel(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
-                        .padding(start = 20.dp, end = 20.dp, bottom = 42.dp),
+                        .padding(start = 20.dp, end = 20.dp, bottom = 48.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     // Metadata row: NEW/SOON pill + IMDb rating badge + MediaType • Year
@@ -653,7 +651,7 @@ fun HeroSpotlightCarousel(
                             color = Color.White,
                             shape = CircleShape,
                             modifier = Modifier
-                                .height(46.dp)
+                                .height(44.dp)
                                 .graphicsLayer { scaleX = ctaScale; scaleY = ctaScale }
                                 .clip(CircleShape)
                                 .clickable(interactionSource = ctaInteraction, indication = null) {
@@ -662,7 +660,7 @@ fun HeroSpotlightCarousel(
                                 }
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 22.dp),
+                                modifier = Modifier.padding(horizontal = 20.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
@@ -676,14 +674,16 @@ fun HeroSpotlightCarousel(
                                     text = "View details",
                                     color = Color.Black,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp
+                                    fontSize = 14.sp,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
 
                         // Instant Play circle
                         ReikaiGlassCircleIconButton(
-                            size = 46.dp,
+                            size = 44.dp,
                             onClick = {
                                 ZuuvioHaptics.perform(view, Haptic.CLICK)
                                 onPlay(item)
@@ -699,7 +699,7 @@ fun HeroSpotlightCarousel(
 
                         // Bookmark toggle circle
                         ReikaiGlassCircleIconButton(
-                            size = 46.dp,
+                            size = 44.dp,
                             onClick = {
                                 ZuuvioHaptics.perform(view, Haptic.TICK)
                                 onWatchlist(item)
@@ -709,7 +709,7 @@ fun HeroSpotlightCarousel(
                                 imageVector = if (saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                                 contentDescription = if (saved) "Saved" else "Save",
                                 tint = if (saved) accent else Color.White,
-                                modifier = Modifier.size(21.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
@@ -920,20 +920,29 @@ fun MediaPosterCard(
         }
 
         if (showTitleUnderPoster) {
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.labelLarge,
-                color = NuvioTextPrimary,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            item.year?.let { y ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 Text(
-                    text = y,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = NuvioTextSecondary
+                    text = item.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = NuvioTextPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 16.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
+                item.year?.takeIf { it.isNotBlank() }?.let { y ->
+                    Text(
+                        text = y,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NuvioTextSecondary,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }

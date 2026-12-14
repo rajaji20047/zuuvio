@@ -106,23 +106,25 @@ fun LibraryScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(NuvioBg)
+            .background(MaterialTheme.colorScheme.background)
             .nuvioTopSafePadding()
-            .padding(top = 12.dp)
+            .padding(top = 14.dp)
     ) {
         Text(
             text = "${activeProfile.avatarEmoji} ${activeProfile.name}'s Library",
             style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.ExtraBold,
             color = NuvioTextPrimary,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
         )
 
         ScrollableTabRow(
             selectedTabIndex = selectedTab,
-            containerColor = NuvioBg,
+            containerColor = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.primary,
-            edgePadding = 16.dp
+            edgePadding = 20.dp
         ) {
             Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Watchlist (${library.watchlist.size})") })
             Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Collections (${library.collections.size})") })
@@ -139,12 +141,12 @@ fun LibraryScreen(
                     }
                 } else {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 112.dp),
+                        columns = GridCells.Adaptive(minSize = 110.dp),
                         contentPadding = PaddingValues(
                             start = 20.dp,
                             top = 16.dp,
                             end = 20.dp,
-                            bottom = rememberNuvioSafeBottomPadding(96.dp)
+                            bottom = rememberNuvioSafeBottomPadding(104.dp)
                         ),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -168,7 +170,7 @@ fun LibraryScreen(
                         start = 20.dp,
                         top = 16.dp,
                         end = 20.dp,
-                        bottom = rememberNuvioSafeBottomPadding(96.dp)
+                        bottom = rememberNuvioSafeBottomPadding(104.dp)
                     ),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {

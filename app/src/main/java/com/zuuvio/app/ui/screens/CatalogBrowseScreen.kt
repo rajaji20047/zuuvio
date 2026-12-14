@@ -76,9 +76,9 @@ fun CatalogBrowseScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(NuvioBg)
+            .background(MaterialTheme.colorScheme.background)
             .nuvioTopSafePadding()
-            .padding(start = 20.dp, top = 10.dp, end = 20.dp),
+            .padding(start = 20.dp, top = 14.dp, end = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(
@@ -88,28 +88,32 @@ fun CatalogBrowseScreen(
         ) {
             Surface(
                 color = NuvioSurface,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.1f)),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.12f)),
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .clickable(onClick = onBack)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = NuvioTextPrimary, modifier = Modifier.size(20.dp))
                 }
             }
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = row.title,
                     style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = NuvioTextPrimary
+                    fontWeight = FontWeight.ExtraBold,
+                    color = NuvioTextPrimary,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )
                 Text(
                     text = "${row.sourceLabel} • ${sortedItems.size} titles",
                     style = MaterialTheme.typography.labelMedium,
-                    color = NuvioTextSecondary
+                    color = NuvioTextSecondary,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )
             }
         }

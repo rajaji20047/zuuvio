@@ -42,7 +42,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.zuuvio.app.data.reikai.DiscoveryFeeds
 import com.zuuvio.app.model.MediaItem
 import com.zuuvio.app.model.MediaType
@@ -77,15 +79,18 @@ fun SearchScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(NuvioBg)
+            .background(MaterialTheme.colorScheme.background)
             .nuvioTopSafePadding()
-            .padding(start = 20.dp, top = 12.dp, end = 20.dp),
+            .padding(start = 20.dp, top = 14.dp, end = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
             text = "Discover & Search",
             style = MaterialTheme.typography.headlineMedium,
-            color = NuvioTextPrimary
+            fontWeight = FontWeight.ExtraBold,
+            color = NuvioTextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
 
         OutlinedTextField(
@@ -107,7 +112,7 @@ fun SearchScreen(
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(18.dp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSearch(query) }),
             modifier = Modifier.fillMaxWidth()
@@ -117,16 +122,19 @@ fun SearchScreen(
             FilterChip(
                 selected = filterType == null,
                 onClick = { filterType = null },
+                shape = CircleShape,
                 label = { Text("All") }
             )
             FilterChip(
                 selected = filterType == MediaType.MOVIE,
                 onClick = { filterType = MediaType.MOVIE },
+                shape = CircleShape,
                 label = { Text("Movies") }
             )
             FilterChip(
                 selected = filterType == MediaType.SERIES,
                 onClick = { filterType = MediaType.SERIES },
+                shape = CircleShape,
                 label = { Text("Series") }
             )
         }
@@ -141,8 +149,8 @@ fun SearchScreen(
                 }
                 query.isBlank() -> {
                     LazyColumn(
-                        contentPadding = PaddingValues(bottom = rememberNuvioSafeBottomPadding(96.dp)),
-                        verticalArrangement = Arrangement.spacedBy(18.dp)
+                        contentPadding = PaddingValues(top = 4.dp, bottom = rememberNuvioSafeBottomPadding(104.dp)),
+                        verticalArrangement = Arrangement.spacedBy(20.dp)
                     ) {
                         item(key = "lang_feeds") {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -225,8 +233,8 @@ fun SearchScreen(
                 }
                 else -> {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 112.dp),
-                        contentPadding = PaddingValues(bottom = rememberNuvioSafeBottomPadding(96.dp)),
+                        columns = GridCells.Adaptive(minSize = 110.dp),
+                        contentPadding = PaddingValues(top = 6.dp, bottom = rememberNuvioSafeBottomPadding(104.dp)),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {

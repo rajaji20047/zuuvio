@@ -105,7 +105,7 @@ fun HomeScreen(
                             showNewSoonTags = settings.showNewSoonTags,
                             showHeroOverview = settings.showHeroOverview,
                             showRatingBadges = settings.showRatingBadges,
-                            heroHeight = if (settings.heroStyle == HeroStyle.CARD) 450.dp else 530.dp
+                            heroHeight = if (settings.heroStyle == HeroStyle.CARD) 420.dp else 490.dp
                         )
                     }
                 } else {
@@ -113,7 +113,7 @@ fun HomeScreen(
                         Spacer(
                             Modifier
                                 .nuvioTopSafePadding()
-                                .height(68.dp)
+                                .height(72.dp)
                         )
                     }
                 }

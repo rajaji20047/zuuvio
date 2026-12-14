@@ -56,23 +56,23 @@ fun PersonDetailScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(NuvioBg)
+            .background(MaterialTheme.colorScheme.background)
             .nuvioTopSafePadding()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 10.dp),
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Surface(
                 color = NuvioSurface,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.1f)),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.12f)),
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .clickable(onClick = onBack)
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -82,8 +82,11 @@ fun PersonDetailScreen(
             Text(
                 text = person?.name ?: "Cast & Crew",
                 style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = NuvioTextPrimary
+                fontWeight = FontWeight.ExtraBold,
+                color = NuvioTextPrimary,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
         }
 

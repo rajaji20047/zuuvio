@@ -8,6 +8,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -229,8 +232,8 @@ private fun NuvioAppRoot(vm: MainViewModel) {
     val barCollapseConnection = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y < -10f) navBarCollapsed = true
-                else if (available.y > 10f) navBarCollapsed = false
+                if (available.y < -28f) navBarCollapsed = true
+                else if (available.y > 28f) navBarCollapsed = false
                 return Offset.Zero
             }
         }
@@ -239,15 +242,17 @@ private fun NuvioAppRoot(vm: MainViewModel) {
     val hazeState = rememberHazeState()
     val totalSourcesCount = addons.size + installedCsIds.size + installedNuvioIds.size
 
-    val floatingTabs = listOf(
-        FloatingNavItem(AppRoute.Home.route, AppRoute.Home.label, Icons.Default.Home),
-        FloatingNavItem(AppRoute.Search.route, AppRoute.Search.label, Icons.Default.Search),
-        FloatingNavItem(AppRoute.Library.route, AppRoute.Library.label, Icons.Default.Bookmarks),
-        FloatingNavItem(AppRoute.ProfileHub.route, AppRoute.ProfileHub.label, Icons.Default.Settings, isProfileTab = true)
-    )
+    val floatingTabs = remember {
+        listOf(
+            FloatingNavItem(AppRoute.Home.route, AppRoute.Home.label, Icons.Default.Home),
+            FloatingNavItem(AppRoute.Search.route, AppRoute.Search.label, Icons.Default.Search),
+            FloatingNavItem(AppRoute.Library.route, AppRoute.Library.label, Icons.Default.Bookmarks),
+            FloatingNavItem(AppRoute.ProfileHub.route, AppRoute.ProfileHub.label, Icons.Default.Settings, isProfileTab = true)
+        )
+    }
     val showFloatingBar = currentRoute in floatingTabs.map { it.route }
 
-    CompositionLocalProvider(LocalHaze provides hazeState) {
+    CompositionLocalProvider(LocalHaze provides if (settings.enableBlurEffects) hazeState else null) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -257,9 +262,13 @@ private fun NuvioAppRoot(vm: MainViewModel) {
             NavHost(
                 navController = navController,
                 startDestination = AppRoute.Home.route,
+                enterTransition = { fadeIn(tween(140)) },
+                exitTransition = { fadeOut(tween(110)) },
+                popEnterTransition = { fadeIn(tween(140)) },
+                popExitTransition = { fadeOut(tween(110)) },
                 modifier = Modifier
                     .fillMaxSize()
-                    .hazeSource(state = hazeState)
+                    .then(if (settings.enableBlurEffects) Modifier.hazeSource(state = hazeState) else Modifier)
             ) {
             composable(AppRoute.Home.route) {
                 HomeScreen(
@@ -608,9 +617,9 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                 border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = 20.dp)
                     .navigationBarsPadding()
-                    .padding(bottom = 86.dp)
+                    .padding(bottom = 90.dp)
                     .fillMaxWidth()
                     .clickable {
                         vm.expandPlayer()
@@ -682,6 +691,7 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                     }
                 },
                 collapsed = navBarCollapsed,
+                blurEnabled = settings.enableBlurEffects,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }

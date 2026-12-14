@@ -109,22 +109,17 @@ fun ProfileHubScreen(
     val profileTint = Color(activeProfile.accentColorHex)
     val view = LocalView.current
 
-    val infinite = rememberInfiniteTransition(label = "avatarRing")
-    val ringRotation by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 6500, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "ringRot"
-    )
+    val ringBrush = remember(accent, profileTint) {
+        Brush.sweepGradient(
+            listOf(accent, profileTint, Color.White.copy(alpha = 0.72f), accent)
+        )
+    }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(bottom = rememberNuvioSafeBottomPadding(108.dp)),
+        contentPadding = PaddingValues(bottom = rememberNuvioSafeBottomPadding(102.dp)),
         verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
         item(key = "topbar") {
@@ -178,10 +173,10 @@ fun ProfileHubScreen(
                         )
                     )
                     .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp))
-                    .padding(20.dp)
+                    .padding(18.dp)
             ) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -190,20 +185,11 @@ fun ProfileHubScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        // Sweep-ring Avatar
+                        // Sweep-ring Avatar (static gradient, zero 60fps idle redraw)
                         Box(
                             modifier = Modifier
                                 .size(74.dp)
-                                .drawBehind {
-                                    rotate(ringRotation) {
-                                        drawCircle(
-                                            brush = Brush.sweepGradient(
-                                                listOf(accent, profileTint, Color.White.copy(alpha = 0.7f), accent)
-                                            ),
-                                            style = Stroke(width = 3.dp.toPx())
-                                        )
-                                    }
-                                }
+                                .border(3.dp, ringBrush, CircleShape)
                                 .padding(5.dp)
                                 .clip(CircleShape)
                                 .background(NuvioSurface),
@@ -226,7 +212,8 @@ fun ProfileHubScreen(
                                     fontSize = 22.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
                                 if (activeProfile.isPinLocked) {
                                     Icon(
@@ -346,7 +333,7 @@ fun ProfileHubScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier
-                                    .width(68.dp)
+                                    .width(74.dp)
                                     .clickable {
                                         ZuuvioHaptics.perform(view, Haptic.TICK)
                                         if (!isSelected) {
@@ -384,7 +371,7 @@ fun ProfileHubScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier
-                                    .width(68.dp)
+                                    .width(74.dp)
                                     .clickable {
                                         ZuuvioHaptics.perform(view, Haptic.TICK)
                                         onOpenProfilesManager()
@@ -482,13 +469,13 @@ private fun ProfilePillButton(
         shape = CircleShape,
         border = if (filled) null else BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
         modifier = modifier
-            .height(42.dp)
+            .height(44.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(CircleShape)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp),
+            modifier = Modifier.padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -505,6 +492,7 @@ private fun ProfilePillButton(
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
         }

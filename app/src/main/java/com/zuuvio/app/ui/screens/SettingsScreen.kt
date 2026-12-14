@@ -243,7 +243,7 @@ fun SettingsScreen(
             start = 20.dp,
             top = 12.dp,
             end = 20.dp,
-            bottom = rememberNuvioSafeBottomPadding(104.dp)
+            bottom = rememberNuvioSafeBottomPadding(if (onBack != null) 32.dp else 104.dp)
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -282,18 +282,25 @@ fun SettingsScreen(
                         }
                     }
                 }
-                Column {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(
                         text = currentPage.title,
                         style = if (currentPage == SettingsPage.ROOT) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.ExtraBold,
-                        color = NuvioTextPrimary
+                        color = NuvioTextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     if (currentPage == SettingsPage.ROOT) {
                         Text(
                             text = "Appearance, catalogs, playback & sources",
                             style = MaterialTheme.typography.labelMedium,
-                            color = NuvioTextSecondary
+                            color = NuvioTextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -333,7 +340,7 @@ fun SettingsScreen(
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -2101,7 +2108,7 @@ private fun NuvioNavigationRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(start = 16.dp, top = 14.dp, end = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -2115,7 +2122,7 @@ private fun NuvioNavigationRow(
         ) {
             Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
         }
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
@@ -2128,29 +2135,37 @@ private fun NuvioNavigationRow(
                 Text(
                     text = description,
                     style = MaterialTheme.typography.labelMedium,
+                    lineHeight = 16.sp,
                     color = NuvioTextSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
-        if (!pillText.isNullOrBlank()) {
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .border(0.5.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = pillText,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = NuvioTextPrimary
-                )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (!pillText.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .border(0.5.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = pillText,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = NuvioTextPrimary,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
+            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = NuvioTextSecondary)
         }
-        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = NuvioTextSecondary)
     }
 }
 
@@ -2164,13 +2179,28 @@ private fun NuvioToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(text = title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = NuvioTextPrimary)
-            Text(text = subtitle, style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = NuvioTextPrimary
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelMedium,
+                lineHeight = 16.sp,
+                color = NuvioTextSecondary
+            )
         }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }

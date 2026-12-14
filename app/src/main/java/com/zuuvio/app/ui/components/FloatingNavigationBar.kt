@@ -1,10 +1,8 @@
 package com.zuuvio.app.ui.components
 
 import android.os.Build
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -39,7 +37,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -50,6 +47,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,8 +69,10 @@ data class FloatingNavItem(
 )
 
 /**
- * Reikai-style floating frosted-glass capsule bottom navigation bar using Haze real-time blur,
- * sliding accent pill, avatar ring on Profile tab, and scroll-collapse animation.
+ * Lag-free floating frosted-glass capsule navigation bar:
+ * - Zero layout-mutation on scroll (GPU-only graphicsLayer scale/translate)
+ * - Fast Haze RenderEffect (14.dp blur, 0 noise shader overhead) when blurEnabled is true
+ * - Balanced tab box & label padding with no text clipping
  */
 @Composable
 fun FloatingNavigationBar(
@@ -81,39 +81,38 @@ fun FloatingNavigationBar(
     activeProfile: UserProfile,
     onSelect: (FloatingNavItem) -> Unit,
     modifier: Modifier = Modifier,
-    collapsed: Boolean = false
+    collapsed: Boolean = false,
+    blurEnabled: Boolean = true
 ) {
     val view = LocalView.current
     val cs = MaterialTheme.colorScheme
     val haze = LocalHaze.current
-    val accent by animateColorAsState(cs.primary, tween(250), label = "navAccent")
-    val graphite = Color(0xFF111113)
-    val idle = Color.White.copy(alpha = 0.52f)
-    val shape = RoundedCornerShape(38.dp)
-    val canBlur = Build.VERSION.SDK_INT >= 31 && haze != null
+    val accent by animateColorAsState(cs.primary, tween(200), label = "navAccent")
+    val graphite = Color(0xFF111114)
+    val idle = Color.White.copy(alpha = 0.58f)
+    val shape = RoundedCornerShape(34.dp)
+    val canBlur = blurEnabled && Build.VERSION.SDK_INT >= 31 && haze != null
 
+    // Pure GPU transform for subtle scroll compacting — avoids relayout / subcomposition stutter
     val collapseFrac by animateFloatAsState(
         targetValue = if (collapsed) 1f else 0f,
-        animationSpec = spring(dampingRatio = 1f, stiffness = 420f),
+        animationSpec = spring(dampingRatio = 0.92f, stiffness = 360f),
         label = "navCollapse"
     )
-    val c = collapseFrac.coerceIn(0f, 1f)
-    val barHeight = 72.dp - (72.dp - 56.dp) * c
-    val widthFraction = 1f - 0.34f * c
 
-    val glassStyle = remember(graphite) {
+    val glassStyle = remember {
         HazeStyle(
             backgroundColor = graphite,
-            tints = listOf(HazeTint(graphite.copy(alpha = 0.66f))),
-            blurRadius = 24.dp,
-            noiseFactor = 0.02f
+            tints = listOf(HazeTint(graphite.copy(alpha = 0.74f))),
+            blurRadius = 14.dp,
+            noiseFactor = 0f
         )
     }
 
     val selectedIndex = items.indexOfFirst { it.route == selectedRoute }.coerceAtLeast(0)
     val animatedIndex by animateFloatAsState(
         targetValue = selectedIndex.toFloat(),
-        animationSpec = tween(260),
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 480f),
         label = "navPillIdx"
     )
 
@@ -121,29 +120,29 @@ fun FloatingNavigationBar(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
         BoxWithConstraints(
             modifier = Modifier
-                .widthIn(max = 440.dp)
-                .fillMaxWidth(widthFraction)
-                .height(barHeight)
-                .shadow(
-                    elevation = 14.dp,
-                    shape = shape,
-                    ambientColor = Color.Black.copy(alpha = 0.4f),
-                    spotColor = Color.Black.copy(alpha = 0.4f)
-                )
+                .widthIn(max = 420.dp)
+                .fillMaxWidth()
+                .height(66.dp)
+                .graphicsLayer {
+                    val scale = 1f - 0.05f * collapseFrac
+                    scaleX = scale
+                    scaleY = scale
+                    translationY = 6.dp.toPx() * collapseFrac
+                }
                 .clip(shape)
                 .then(if (canBlur) Modifier.hazeEffect(haze!!, glassStyle) else Modifier)
-                .background(graphite.copy(alpha = if (canBlur) 0.30f else 0.94f))
-                .border(0.6.dp, Color.White.copy(alpha = 0.11f), shape)
+                .background(graphite.copy(alpha = if (canBlur) 0.42f else 0.94f))
+                .border(0.75.dp, Color.White.copy(alpha = 0.13f), shape)
         ) {
-            val inset = 8.dp - 3.dp * c
+            val inset = 6.dp
             val slot = (maxWidth - inset * 2) / items.size.coerceAtLeast(1)
 
-            // Sliding Reikai accent capsule behind selected destination
+            // Sliding accent capsule behind selected destination
             Box(
                 modifier = Modifier
                     .offset { IntOffset(((inset + slot * animatedIndex).toPx()).roundToInt(), 0) }
@@ -151,7 +150,7 @@ fun FloatingNavigationBar(
                     .fillMaxHeight()
                     .padding(vertical = inset, horizontal = 2.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(accent.copy(alpha = 0.19f))
+                    .background(accent.copy(alpha = 0.20f))
             )
 
             Row(
@@ -165,17 +164,18 @@ fun FloatingNavigationBar(
                     val interaction = remember { MutableInteractionSource() }
                     val pressed by interaction.collectIsPressedAsState()
                     val pressScale by animateFloatAsState(
-                        targetValue = if (pressed) 0.9f else if (sel) 1.05f else 1f,
-                        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
+                        targetValue = if (pressed) 0.92f else 1f,
+                        animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
                         label = "tabScale"
                     )
-                    val iconTint by animateColorAsState(if (sel) accent else idle, tween(220), label = "tabIconTint")
-                    val labelTint by animateColorAsState(if (sel) Color.White.copy(alpha = 0.96f) else idle, tween(220), label = "tabLabelTint")
+                    val iconTint by animateColorAsState(if (sel) accent else idle, tween(160), label = "tabIconTint")
+                    val labelTint by animateColorAsState(if (sel) Color.White else idle, tween(160), label = "tabLabelTint")
 
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
+                            .padding(horizontal = 4.dp)
                             .clip(RoundedCornerShape(50))
                             .semantics {
                                 role = Role.Tab
@@ -186,11 +186,11 @@ fun FloatingNavigationBar(
                                 onSelect(item)
                             },
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(24.dp)
                                 .graphicsLayer {
                                     scaleX = pressScale
                                     scaleY = pressScale
@@ -198,46 +198,41 @@ fun FloatingNavigationBar(
                             contentAlignment = Alignment.Center
                         ) {
                             if (item.isProfileTab) {
-                                val ringAlpha by animateFloatAsState(if (sel) 1f else 0.65f, tween(220), label = "ringAlpha")
                                 Box(
                                     modifier = Modifier
-                                        .size(28.dp)
-                                        .border(2.dp, accent.copy(alpha = ringAlpha), CircleShape)
-                                        .padding(3.dp)
+                                        .size(24.dp)
+                                        .border(
+                                            width = if (sel) 2.dp else 1.5.dp,
+                                            color = if (sel) accent else accent.copy(alpha = 0.65f),
+                                            shape = CircleShape
+                                        )
+                                        .padding(2.5.dp)
                                         .clip(CircleShape)
-                                        .background(Color(activeProfile.accentColorHex).copy(alpha = 0.25f)),
+                                        .background(Color(activeProfile.accentColorHex).copy(alpha = 0.28f)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(text = activeProfile.avatarEmoji, fontSize = 13.sp)
+                                    Text(text = activeProfile.avatarEmoji, fontSize = 11.sp)
                                 }
                             } else {
-                                Crossfade(sel, animationSpec = tween(160), label = "navIconFade") { active ->
-                                    Icon(
-                                        imageVector = if (active) item.selectedIcon else item.icon,
-                                        contentDescription = item.label,
-                                        tint = iconTint,
-                                        modifier = Modifier.size(23.dp)
-                                    )
-                                }
+                                Icon(
+                                    imageVector = if (sel) item.selectedIcon else item.icon,
+                                    contentDescription = item.label,
+                                    tint = iconTint,
+                                    modifier = Modifier.size(22.dp)
+                                )
                             }
                         }
 
-                        Box(
-                            modifier = Modifier
-                                .padding(top = 4.dp * (1f - c))
-                                .height(15.dp * (1f - c))
-                                .graphicsLayer { alpha = 1f - c },
-                            contentAlignment = Alignment.TopCenter
-                        ) {
-                            Text(
-                                text = item.label,
-                                maxLines = 1,
-                                softWrap = false,
-                                color = labelTint,
-                                fontSize = 11.sp,
-                                fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold
-                            )
-                        }
+                        Text(
+                            text = item.label,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            color = labelTint,
+                            fontSize = 11.sp,
+                            lineHeight = 13.sp,
+                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
+                        )
                     }
                 }
             }
@@ -251,15 +246,27 @@ fun FloatingNavigationBar(
 @Composable
 fun ReikaiProgressiveEdge(
     top: Boolean,
-    heightDp: Int = 110,
+    heightDp: Int = 104,
     modifier: Modifier = Modifier,
     alpha: () -> Float = { 1f }
 ) {
     val bg = MaterialTheme.colorScheme.background
-    val stops = if (top) {
-        arrayOf(0f to bg.copy(alpha = 0.92f), 0.4f to bg.copy(alpha = 0.60f), 0.75f to bg.copy(alpha = 0.20f), 1f to Color.Transparent)
-    } else {
-        arrayOf(0f to Color.Transparent, 0.3f to bg.copy(alpha = 0.18f), 0.65f to bg.copy(alpha = 0.58f), 1f to bg.copy(alpha = 0.92f))
+    val stops = remember(bg, top) {
+        if (top) {
+            arrayOf(
+                0f to bg.copy(alpha = 0.90f),
+                0.45f to bg.copy(alpha = 0.56f),
+                0.80f to bg.copy(alpha = 0.16f),
+                1f to Color.Transparent
+            )
+        } else {
+            arrayOf(
+                0f to Color.Transparent,
+                0.30f to bg.copy(alpha = 0.16f),
+                0.65f to bg.copy(alpha = 0.56f),
+                1f to bg.copy(alpha = 0.90f)
+            )
+        }
     }
     Box(
         modifier = modifier

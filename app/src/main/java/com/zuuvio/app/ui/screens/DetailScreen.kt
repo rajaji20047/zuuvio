@@ -528,15 +528,15 @@ fun DetailScreen(
             }
         }
 
-        // Nuvio compact floating back button
+        // Compact floating back button aligned with 20.dp layout grid
         Surface(
-            color = Color.Black.copy(alpha = 0.52f),
+            color = Color.Black.copy(alpha = 0.56f),
             shape = CircleShape,
-            border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.18f)),
+            border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f)),
             modifier = Modifier
                 .nuvioTopSafePadding()
-                .padding(horizontal = 20.dp, vertical = 10.dp)
-                .size(38.dp)
+                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .size(40.dp)
                 .clip(CircleShape)
                 .clickable(onClick = onBack)
         ) {
