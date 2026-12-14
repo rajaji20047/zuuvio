@@ -1,4 +1,4 @@
-name: Build Android Debug APK
+name: Build Android Release APKs
 
 on:
   push:
@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -26,11 +29,30 @@ jobs:
         with:
           gradle-version: 9.6.0
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --stacktrace
+      - name: Build R8 Release APKs (arm64-v8a & armeabi-v7a)
+        run: |
+          gradle assembleRelease --stacktrace
+          ls -lh app/build/outputs/apk/release/*.apk
 
-      - name: Upload Debug APK artifact
+      - name: Upload arm64-v8a Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: zuuvio-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: zuuvio-release-arm64-v8a
+          path: app/build/outputs/apk/release/*arm64-v8a*.apk
+
+      - name: Upload armeabi-v7a Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: zuuvio-release-armeabi-v7a
+          path: app/build/outputs/apk/release/*armeabi-v7a*.apk
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.1.0-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" app/build/outputs/apk/release/*.apk \
+            --title "Zuuvio $TAG" \
+            --notes "R8 optimized Release APKs for arm64-v8a (ARMv8) and armeabi-v7a (ARMv7)." \
+            --latest
