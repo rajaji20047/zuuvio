@@ -78,6 +78,7 @@ import com.zuuvio.app.model.MediaItem
 import com.zuuvio.app.model.MediaType
 import com.zuuvio.app.model.StreamSource
 import com.zuuvio.app.ui.components.TagBadge
+import com.zuuvio.app.ui.components.ZuuvioAsyncImage
 import com.zuuvio.app.ui.components.nuvioTopSafePadding
 import com.zuuvio.app.ui.components.rememberNuvioSafeBottomPadding
 import com.zuuvio.app.ui.theme.NuvioBg
@@ -141,8 +142,9 @@ fun DetailScreen(
                             .fillMaxWidth()
                             .height(410.dp)
                     ) {
-                        AsyncImage(
-                            model = item.backdropUrl ?: item.posterUrl,
+                        ZuuvioAsyncImage(
+                            primaryUrl = item.backdropUrl ?: item.posterUrl,
+                            fallbackUrl = item.posterUrl,
                             contentDescription = item.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
@@ -415,8 +417,9 @@ fun DetailScreen(
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(NuvioSurfaceElevated)
                                 ) {
-                                    AsyncImage(
-                                        model = ep.thumbnailUrl ?: item.backdropUrl,
+                                    ZuuvioAsyncImage(
+                                        primaryUrl = ep.thumbnailUrl ?: item.backdropUrl,
+                                        fallbackUrl = item.posterUrl,
                                         contentDescription = ep.title,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize()

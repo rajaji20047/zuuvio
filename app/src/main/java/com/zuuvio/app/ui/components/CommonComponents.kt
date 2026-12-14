@@ -50,6 +50,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -89,6 +93,65 @@ fun rememberNuvioSafeBottomPadding(extraBottom: Dp = 88.dp): Dp {
 fun Modifier.nuvioTopSafePadding(): Modifier =
     this.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
         .padding(top = 4.dp)
+
+@Composable
+fun ZuuvioAsyncImage(
+    primaryUrl: String?,
+    fallbackUrl: String? = null,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+    fallbackTitle: String? = null
+) {
+    val candidates = remember(primaryUrl, fallbackUrl) {
+        buildList {
+            fun addWithMirrors(url: String?) {
+                if (url.isNullOrBlank()) return
+                val clean = url.trim().replace("http://images.metahub.space", "https://images.metahub.space")
+                add(clean)
+                if ("images.metahub.space" in clean) {
+                    add(clean.replace("images.metahub.space", "live.metahub.space"))
+                } else if ("live.metahub.space" in clean) {
+                    add(clean.replace("live.metahub.space", "images.metahub.space"))
+                }
+            }
+            addWithMirrors(primaryUrl)
+            addWithMirrors(fallbackUrl)
+        }.distinct()
+    }
+
+    var candidateIndex by remember(candidates) { mutableIntStateOf(0) }
+    val activeUrl = candidates.getOrNull(candidateIndex)
+
+    Box(modifier = modifier.background(NuvioSurface)) {
+        if (!fallbackTitle.isNullOrBlank()) {
+            Text(
+                text = fallbackTitle,
+                style = MaterialTheme.typography.labelMedium,
+                color = NuvioTextSecondary.copy(alpha = 0.65f),
+                textAlign = TextAlign.Center,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(10.dp)
+            )
+        }
+        if (activeUrl != null) {
+            AsyncImage(
+                model = activeUrl,
+                contentDescription = contentDescription,
+                contentScale = contentScale,
+                onError = {
+                    if (candidateIndex + 1 < candidates.size) {
+                        candidateIndex++
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+}
 
 @Composable
 fun HeroSpotlightCarousel(
@@ -146,8 +209,9 @@ fun HeroSpotlightCarousel(
                         .fillMaxSize()
                         .clickable { onItemClick(item) }
                 ) {
-                    AsyncImage(
-                        model = item.backdropUrl ?: item.posterUrl,
+                    ZuuvioAsyncImage(
+                        primaryUrl = item.backdropUrl ?: item.posterUrl,
+                        fallbackUrl = item.posterUrl,
                         contentDescription = item.title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
@@ -388,10 +452,12 @@ fun MediaPosterCard(
                 .background(NuvioSurface)
                 .border(0.75.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(14.dp))
         ) {
-            AsyncImage(
-                model = imageModel,
+            ZuuvioAsyncImage(
+                primaryUrl = imageModel,
+                fallbackUrl = if (cardStyle == CardStyle.LANDSCAPE) item.posterUrl else item.backdropUrl,
                 contentDescription = item.title,
                 contentScale = ContentScale.Crop,
+                fallbackTitle = item.title,
                 modifier = Modifier.fillMaxSize()
             )
             if (isWatched) {
@@ -490,10 +556,12 @@ fun ContinueWatchingRow(
                             .background(NuvioSurface)
                             .border(0.75.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(14.dp))
                     ) {
-                        AsyncImage(
-                            model = progress.backdropUrl ?: progress.posterUrl,
+                        ZuuvioAsyncImage(
+                            primaryUrl = progress.backdropUrl ?: progress.posterUrl,
+                            fallbackUrl = progress.posterUrl,
                             contentDescription = progress.title,
                             contentScale = ContentScale.Crop,
+                            fallbackTitle = progress.title,
                             modifier = Modifier.fillMaxSize()
                         )
                         Box(

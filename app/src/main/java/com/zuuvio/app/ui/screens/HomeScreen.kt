@@ -81,14 +81,14 @@ fun HomeScreen(
     onSwitchProfileClick: () -> Unit,
     onOpenAddons: () -> Unit
 ) {
-    var selectedSource by remember { mutableStateOf("All Sources") }
+    var selectedSource by remember { mutableStateOf("All") }
     var sourceMenuExpanded by remember { mutableStateOf(false) }
 
     val availableSources = remember(rows) {
-        listOf("All Sources") + rows.map { it.sourceLabel }.distinct()
+        listOf("All") + rows.map { it.sourceLabel }.distinct()
     }
     val visibleRows = remember(rows, selectedSource) {
-        if (selectedSource == "All Sources" || selectedSource !in availableSources) rows
+        if (selectedSource == "All" || selectedSource !in availableSources) rows
         else rows.filter { it.sourceLabel == selectedSource }
     }
     val heroItems = remember(visibleRows) {
@@ -210,7 +210,7 @@ fun HomeScreen(
                         color = Color.White.copy(alpha = 0.1f),
                         shape = CircleShape,
                         modifier = Modifier
-                            .widthIn(max = 118.dp)
+                            .widthIn(min = 56.dp, max = 128.dp)
                             .clip(CircleShape)
                             .border(0.75.dp, Color.White.copy(alpha = 0.16f), CircleShape)
                             .clickable { sourceMenuExpanded = true }
