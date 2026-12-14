@@ -635,7 +635,13 @@ fun HeroSpotlightCarousel(
 
                     Spacer(Modifier.height(2.dp))
 
-                    // Reikai CTAs: White stadium pill "View details" + secondary quick-play & bookmark glass circles
+                    // Hero CTAs: White stadium pill "View details" + expandable "..." quick action (Reikai style)
+                    var heroActionsExpanded by remember(item.id) { mutableStateOf(false) }
+                    val expandFrac by animateFloatAsState(
+                        targetValue = if (heroActionsExpanded) 1f else 0f,
+                        animationSpec = tween(200, easing = FastOutSlowInEasing),
+                        label = "heroExpand"
+                    )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -651,7 +657,7 @@ fun HeroSpotlightCarousel(
                             color = Color.White,
                             shape = CircleShape,
                             modifier = Modifier
-                                .height(44.dp)
+                                .height(46.dp)
                                 .graphicsLayer { scaleX = ctaScale; scaleY = ctaScale }
                                 .clip(CircleShape)
                                 .clickable(interactionSource = ctaInteraction, indication = null) {
@@ -660,7 +666,7 @@ fun HeroSpotlightCarousel(
                                 }
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 20.dp),
+                                modifier = Modifier.padding(horizontal = 22.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
@@ -681,35 +687,45 @@ fun HeroSpotlightCarousel(
                             }
                         }
 
-                        // Instant Play circle
+                        if (expandFrac > 0.02f) {
+                            Box(
+                                modifier = Modifier
+                                    .width(46.dp * expandFrac)
+                                    .height(46.dp)
+                                    .graphicsLayer { alpha = expandFrac; clip = true },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                ReikaiGlassCircleIconButton(
+                                    size = 46.dp,
+                                    onClick = {
+                                        ZuuvioHaptics.perform(view, Haptic.TICK)
+                                        onWatchlist(item)
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = if (saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                        contentDescription = if (saved) "Saved" else "Save",
+                                        tint = if (saved) accent else Color.White,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+
                         ReikaiGlassCircleIconButton(
-                            size = 44.dp,
+                            size = 46.dp,
                             onClick = {
-                                ZuuvioHaptics.perform(view, Haptic.CLICK)
-                                onPlay(item)
+                                ZuuvioHaptics.perform(view, Haptic.TICK)
+                                heroActionsExpanded = !heroActionsExpanded
                             }
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.MoreHoriz,
-                                contentDescription = "Quick Play",
+                                contentDescription = "More actions",
                                 tint = Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-
-                        // Bookmark toggle circle
-                        ReikaiGlassCircleIconButton(
-                            size = 44.dp,
-                            onClick = {
-                                ZuuvioHaptics.perform(view, Haptic.TICK)
-                                onWatchlist(item)
-                            }
-                        ) {
-                            Icon(
-                                imageVector = if (saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                                contentDescription = if (saved) "Saved" else "Save",
-                                tint = if (saved) accent else Color.White,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .graphicsLayer { rotationZ = 90f * expandFrac }
                             )
                         }
                     }

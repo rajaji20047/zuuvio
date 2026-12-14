@@ -768,19 +768,6 @@ fun SettingsScreen(
                     }
 
                     item {
-                        SettingsSectionBlock("CATALOGS") {
-                            NuvioSettingsGroup {
-                                NuvioNavigationRow(
-                                    title = "Catalog Management",
-                                    description = "Reorder, pin, rename, hide rows & choose hero sources",
-                                    icon = Icons.Rounded.ViewList,
-                                    onClick = { currentPage = SettingsPage.CATALOG_MANAGEMENT }
-                                )
-                            }
-                        }
-                    }
-
-                    item {
                         SettingsSectionBlock("DEVICE LAYOUT & MINI PLAYER") {
                             NuvioSettingsGroup {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1096,13 +1083,6 @@ fun SettingsScreen(
                                 subtitle = "Show PiP button in player top bar",
                                 checked = settings.enablePip,
                                 onCheckedChange = { onSaveSettings(settings.copy(enablePip = it)) }
-                            )
-                            NuvioSettingsDivider()
-                            NuvioToggleRow(
-                                title = "Use External Player by Default",
-                                subtitle = "Launch streams directly in VLC / MX Player",
-                                checked = settings.useExternalPlayer,
-                                onCheckedChange = { onSaveSettings(settings.copy(useExternalPlayer = it)) }
                             )
                             NuvioSettingsDivider()
                             NuvioToggleRow(

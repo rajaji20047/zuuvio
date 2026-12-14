@@ -211,12 +211,8 @@ fun DetailScreen(
                             verticalAlignment = Alignment.Bottom
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                val topMeta = buildList {
-                                    add(item.type.label.uppercase())
-                                    if (item.genres.isNotEmpty()) add(item.genres.take(2).joinToString(" / ").uppercase())
-                                }.joinToString("  •  ")
                                 Text(
-                                    text = topMeta,
+                                    text = item.type.label.uppercase(),
                                     color = Color.White.copy(alpha = 0.72f),
                                     style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 2.sp),
                                     fontWeight = FontWeight.SemiBold,
@@ -364,48 +360,6 @@ fun DetailScreen(
                             },
                             actions = secondaryActions
                         )
-
-                        // Outlined secondary quick pill row (matches Reikai BouncyButton row)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            ReikaiOutlinedPillButton(
-                                icon = if (isInWatchlist) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                label = if (isInWatchlist) "In My List" else "Add to My List",
-                                active = isInWatchlist,
-                                onClick = {
-                                    ZuuvioHaptics.perform(view, Haptic.TICK)
-                                    onToggleWatchlist(item)
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (detail.trailerUrl != null) {
-                                ReikaiOutlinedPillButton(
-                                    icon = Icons.Default.SmartDisplay,
-                                    label = "Watch Trailer",
-                                    active = false,
-                                    onClick = {
-                                        ZuuvioHaptics.perform(view, Haptic.CLICK)
-                                        val trailer = detail.trailerUrl!!
-                                        activeTrailerUrl = trailer
-                                        onResolveTrailer(trailer)
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            } else {
-                                ReikaiOutlinedPillButton(
-                                    icon = Icons.Default.CreateNewFolder,
-                                    label = "Collections",
-                                    active = false,
-                                    onClick = {
-                                        ZuuvioHaptics.perform(view, Haptic.TICK)
-                                        showCollectionDialog = true
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
 
                         if (item.overview.isNotBlank()) {
                             Column(
@@ -1275,52 +1229,6 @@ private fun ReikaiDetailActionRow(
                         .graphicsLayer { rotationZ = 90f * p }
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun ReikaiOutlinedPillButton(
-    icon: ImageVector,
-    label: String,
-    active: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val accent = MaterialTheme.colorScheme.primary
-    Surface(
-        color = if (active) accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.06f),
-        shape = CircleShape,
-        border = BorderStroke(
-            1.dp,
-            if (active) accent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.12f)
-        ),
-        modifier = modifier
-            .height(46.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (active) accent else Color.White,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(Modifier.width(7.dp))
-            Text(
-                text = label,
-                color = if (active) accent else Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
