@@ -3,6 +3,9 @@ package com.zuuvio.app.ui.screens
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -37,6 +40,7 @@ import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SmartDisplay
@@ -63,10 +67,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -81,15 +91,17 @@ import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.zuuvio.app.R
 import com.zuuvio.app.data.reikai.ExternalPlayer
+import com.zuuvio.app.data.reikai.Haptic
 import com.zuuvio.app.data.reikai.StreamLang
 import com.zuuvio.app.data.reikai.StreamRank
 import com.zuuvio.app.data.reikai.YouTubeTrailer
+import com.zuuvio.app.data.reikai.ZuuvioHaptics
 import com.zuuvio.app.model.CastMember
 import com.zuuvio.app.model.CustomCollection
 import com.zuuvio.app.model.MediaItem
 import com.zuuvio.app.model.MediaType
 import com.zuuvio.app.model.StreamSource
-import com.zuuvio.app.ui.components.TagBadge
+import com.zuuvio.app.ui.components.ReikaiSectionHeader
 import com.zuuvio.app.ui.components.ZuuvioAsyncImage
 import com.zuuvio.app.ui.components.nuvioTopSafePadding
 import com.zuuvio.app.ui.components.rememberNuvioSafeBottomPadding
@@ -131,17 +143,19 @@ fun DetailScreen(
     onClearTrailer: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
     val detail = state.detail
     var showStreamsSheet by remember { mutableStateOf(false) }
     var showCustomUrlDialog by remember { mutableStateOf(false) }
     var showCollectionDialog by remember { mutableStateOf(false) }
     var overviewExpanded by remember { mutableStateOf(false) }
+    var compactEpisodes by remember { mutableStateOf(false) }
     var activeTrailerUrl by remember { mutableStateOf<String?>(null) }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(NuvioBg)
+            .background(MaterialTheme.colorScheme.background)
     ) {
         if (detail == null) {
             CircularProgressIndicator(
@@ -154,21 +168,23 @@ fun DetailScreen(
             val episodes = detail.episodesBySeason[state.selectedSeason].orEmpty()
 
             LazyColumn(
-                contentPadding = PaddingValues(bottom = rememberNuvioSafeBottomPadding(32.dp)),
+                contentPadding = PaddingValues(bottom = rememberNuvioSafeBottomPadding(36.dp)),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                // Nuvio-inspired full-bleed hero backdrop + centered metadata
+                // Reikai Hero Backdrop + Bottom-Start Typography + Glass Pills + Mini Poster Card
                 item(key = "header") {
+                    val bgColor = MaterialTheme.colorScheme.background
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(445.dp)
+                            .height(460.dp)
                     ) {
                         ZuuvioAsyncImage(
                             primaryUrl = item.backdropUrl ?: item.posterUrl,
                             fallbackUrl = item.posterUrl,
                             contentDescription = item.title,
                             contentScale = ContentScale.Crop,
+                            alignment = if (item.backdropUrl != null) Alignment.Center else Alignment.TopCenter,
                             modifier = Modifier.fillMaxSize()
                         )
                         Box(
@@ -176,162 +192,217 @@ fun DetailScreen(
                                 .fillMaxSize()
                                 .background(
                                     Brush.verticalGradient(
-                                        0.0f to Color.Black.copy(alpha = 0.5f),
+                                        0.0f to Color.Black.copy(alpha = 0.52f),
                                         0.28f to Color.Transparent,
-                                        0.62f to Color.Black.copy(alpha = 0.55f),
-                                        0.85f to NuvioBg.copy(alpha = 0.9f),
-                                        1.0f to NuvioBg
+                                        0.52f to bgColor.copy(alpha = 0.22f),
+                                        0.76f to bgColor.copy(alpha = 0.78f),
+                                        0.92f to bgColor.copy(alpha = 0.96f),
+                                        1.0f to bgColor
                                     )
                                 )
                         )
 
-                        Column(
+                        Row(
                             modifier = Modifier
-                                .align(Alignment.BottomCenter)
+                                .align(Alignment.BottomStart)
                                 .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                .padding(horizontal = 20.dp)
+                                .padding(bottom = 10.dp),
+                            verticalAlignment = Alignment.Bottom
                         ) {
-                            Text(
-                                text = item.title,
-                                style = MaterialTheme.typography.headlineLarge.copy(fontSize = 30.sp),
-                                fontWeight = FontWeight.ExtraBold,
-                                color = NuvioTextPrimary,
-                                textAlign = TextAlign.Center,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                item.rating?.let { r ->
-                                    Surface(
-                                        color = Color.White.copy(alpha = 0.12f),
-                                        shape = RoundedCornerShape(7.dp)
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                val topMeta = buildList {
+                                    add(item.type.label.uppercase())
+                                    if (item.genres.isNotEmpty()) add(item.genres.take(2).joinToString(" / ").uppercase())
+                                }.joinToString("  •  ")
+                                Text(
+                                    text = topMeta,
+                                    color = Color.White.copy(alpha = 0.72f),
+                                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 2.sp),
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = item.title,
+                                    modifier = Modifier.padding(top = 6.dp),
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.headlineLarge.copy(
+                                        fontSize = 32.sp,
+                                        lineHeight = 36.sp,
+                                        letterSpacing = (-0.8).sp,
+                                        shadow = Shadow(Color.Black.copy(alpha = 0.45f), Offset(0f, 3f), 16f)
+                                    ),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                FlowRow(
+                                    modifier = Modifier.padding(top = 12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    item.rating?.takeIf { it > 0.0 }?.let { r ->
+                                        Surface(
+                                            color = Color.White.copy(alpha = 0.14f),
+                                            shape = CircleShape
                                         ) {
-                                            Image(
-                                                painter = painterResource(id = R.drawable.rating_imdb),
-                                                contentDescription = "IMDb",
-                                                modifier = Modifier.height(12.dp),
-                                                contentScale = ContentScale.Fit
-                                            )
-                                            Text(
-                                                text = String.format(Locale.US, "%.1f", r),
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color.White
-                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                            ) {
+                                                Image(
+                                                    painter = painterResource(id = R.drawable.rating_imdb),
+                                                    contentDescription = "IMDb",
+                                                    modifier = Modifier.height(12.dp),
+                                                    contentScale = ContentScale.Fit
+                                                )
+                                                Text(
+                                                    text = String.format(Locale.US, "%.1f", r),
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color.White
+                                                )
+                                            }
                                         }
                                     }
-                                }
-                                val meta = buildList {
-                                    add(item.type.label)
-                                    item.year?.let { add(it) }
+                                    item.year?.takeIf { it.isNotBlank() }?.let { y ->
+                                        DetailInfoPill(y)
+                                    }
                                     detail.runtimeMinutes?.let { mins ->
                                         val h = mins / 60
                                         val m = mins % 60
-                                        add(if (h > 0) "${h}h ${m}m" else "${m}m")
+                                        DetailInfoPill(if (h > 0) "${h}h ${m}m" else "${m}m")
+                                    }
+                                    detail.status?.takeIf { it.isNotBlank() }?.let { status ->
+                                        DetailInfoPill(status, accentTint = true)
                                     }
                                 }
-                                Text(
-                                    text = meta.joinToString("  •  "),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = NuvioTextPrimary.copy(alpha = 0.88f)
-                                )
                             }
 
-                            if (item.genres.isNotEmpty()) {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                            if (item.backdropUrl != null && item.posterUrl != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(start = 16.dp)
+                                        .width(92.dp)
+                                        .aspectRatio(2f / 3f)
+                                        .shadow(20.dp, RoundedCornerShape(16.dp), ambientColor = Color.Black, spotColor = Color.Black)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(NuvioSurfaceElevated)
+                                        .border(0.75.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(16.dp))
                                 ) {
-                                    item.genres.take(4).forEach { TagBadge(it) }
+                                    ZuuvioAsyncImage(
+                                        url = item.posterUrl,
+                                        contentDescription = item.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
                                 }
                             }
                         }
                     }
                 }
 
-                // Nuvio-style Action Buttons + Expandable Synopsis (unified 20.dp padding)
+                // Reikai Expandable Action Row (54.dp White Play Pill + "..." Sliding Actions) + Secondary Pill + Synopsis + Genres
                 item(key = "actions") {
                     Column(
                         modifier = Modifier.padding(horizontal = 20.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Button(
-                                onClick = {
-                                    if (item.type == MediaType.SERIES && episodes.isNotEmpty()) {
-                                        val firstEp = episodes.first()
-                                        onFetchEpisodeStreams(firstEp.season, firstEp.number, firstEp.title)
-                                    } else {
-                                        onFetchMovieStreams()
-                                    }
-                                    showStreamsSheet = true
-                                },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color.White,
-                                    contentColor = Color.Black
-                                ),
-                                shape = CircleShape,
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(44.dp)
-                            ) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text(
-                                    text = if (item.type == MediaType.SERIES) "Play S${state.selectedSeason}E1" else "Play",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
+                        val secondaryActions = buildList {
+                            add(
+                                ReikaiDetailAction(
+                                    label = if (isInWatchlist) "Saved" else "Save",
+                                    icon = if (isInWatchlist) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                    active = isInWatchlist,
+                                    onClick = { onToggleWatchlist(item) }
+                                )
+                            )
+                            add(
+                                ReikaiDetailAction(
+                                    label = if (isWatched) "Watched" else "Mark Watched",
+                                    icon = if (isWatched) Icons.Default.CheckCircle else Icons.Default.CheckCircleOutline,
+                                    active = isWatched,
+                                    onClick = { onToggleWatched(item.id) }
+                                )
+                            )
+                            add(
+                                ReikaiDetailAction(
+                                    label = "Collections",
+                                    icon = Icons.Default.CreateNewFolder,
+                                    active = false,
+                                    onClick = { showCollectionDialog = true }
+                                )
+                            )
+                            detail.trailerUrl?.let { trailer ->
+                                add(
+                                    ReikaiDetailAction(
+                                        label = "Trailer",
+                                        icon = Icons.Default.SmartDisplay,
+                                        active = activeTrailerUrl != null,
+                                        onClick = {
+                                            activeTrailerUrl = trailer
+                                            onResolveTrailer(trailer)
+                                        }
+                                    )
                                 )
                             }
+                        }
 
-                            DetailCircleAction(
+                        ReikaiDetailActionRow(
+                            primaryLabel = if (item.type == MediaType.SERIES) "Play S${state.selectedSeason}E1" else "Play",
+                            onPrimary = {
+                                ZuuvioHaptics.perform(view, Haptic.CLICK)
+                                if (item.type == MediaType.SERIES && episodes.isNotEmpty()) {
+                                    val firstEp = episodes.first()
+                                    onFetchEpisodeStreams(firstEp.season, firstEp.number, firstEp.title)
+                                } else {
+                                    onFetchMovieStreams()
+                                }
+                                showStreamsSheet = true
+                            },
+                            actions = secondaryActions
+                        )
+
+                        // Outlined secondary quick pill row (matches Reikai BouncyButton row)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            ReikaiOutlinedPillButton(
                                 icon = if (isInWatchlist) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                contentDescription = "Watchlist",
+                                label = if (isInWatchlist) "In My List" else "Add to My List",
                                 active = isInWatchlist,
-                                onClick = { onToggleWatchlist(item) }
+                                onClick = {
+                                    ZuuvioHaptics.perform(view, Haptic.TICK)
+                                    onToggleWatchlist(item)
+                                },
+                                modifier = Modifier.weight(1f)
                             )
-
-                            DetailCircleAction(
-                                icon = if (isWatched) Icons.Default.CheckCircle else Icons.Default.CheckCircleOutline,
-                                contentDescription = "Mark Watched",
-                                active = isWatched,
-                                onClick = { onToggleWatched(item.id) }
-                            )
-
-                            DetailCircleAction(
-                                icon = Icons.Default.CreateNewFolder,
-                                contentDescription = "Collections",
-                                active = false,
-                                onClick = { showCollectionDialog = true }
-                            )
-
-                            detail.trailerUrl?.let { trailer ->
-                                DetailCircleAction(
+                            if (detail.trailerUrl != null) {
+                                ReikaiOutlinedPillButton(
                                     icon = Icons.Default.SmartDisplay,
-                                    contentDescription = "Trailer",
-                                    active = activeTrailerUrl != null,
+                                    label = "Watch Trailer",
+                                    active = false,
                                     onClick = {
+                                        ZuuvioHaptics.perform(view, Haptic.CLICK)
+                                        val trailer = detail.trailerUrl!!
                                         activeTrailerUrl = trailer
                                         onResolveTrailer(trailer)
-                                    }
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            } else {
+                                ReikaiOutlinedPillButton(
+                                    icon = Icons.Default.CreateNewFolder,
+                                    label = "Collections",
+                                    active = false,
+                                    onClick = {
+                                        ZuuvioHaptics.perform(view, Haptic.TICK)
+                                        showCollectionDialog = true
+                                    },
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
                         }
@@ -340,43 +411,61 @@ fun DetailScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
                                     .animateContentSize()
-                                    .clickable { overviewExpanded = !overviewExpanded },
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    .clickable { overviewExpanded = !overviewExpanded }
+                                    .padding(vertical = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
                                     text = item.overview,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    lineHeight = 21.sp,
-                                    color = NuvioTextSecondary,
-                                    maxLines = if (overviewExpanded) Int.MAX_VALUE else 3,
+                                    lineHeight = 23.sp,
+                                    color = Color.White.copy(alpha = 0.82f),
+                                    maxLines = if (overviewExpanded) Int.MAX_VALUE else 4,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                if (item.overview.length > 130) {
+                                if (item.overview.length > 150) {
                                     Text(
                                         text = if (overviewExpanded) "Show less" else "More",
-                                        style = MaterialTheme.typography.labelMedium,
+                                        style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }
                         }
+
+                        if (item.genres.isNotEmpty()) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                item.genres.take(6).forEach { genre ->
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                                    ) {
+                                        Text(
+                                            text = genre,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Medium,
+                                            color = Color.White.copy(alpha = 0.86f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
-                // Cast & Crew (20.dp padding)
+                // Cast & Crew (Reikai SectionHeader)
                 if (showCastRow && detail.cast.isNotEmpty()) {
                     item(key = "cast") {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(
-                                text = "Cast & Crew",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = NuvioTextPrimary,
-                                modifier = Modifier.padding(horizontal = 20.dp)
-                            )
+                            ReikaiSectionHeader(title = "Cast & Crew")
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 20.dp),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -425,17 +514,14 @@ fun DetailScreen(
                     }
                 }
 
-                // Seasons & Episodes (20.dp padding)
+                // Seasons & Episodes (Reikai SectionHeader + List/Grid toggle)
                 if (seasons.isNotEmpty()) {
                     item(key = "seasons_bar") {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                text = "Episodes",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = NuvioTextPrimary,
-                                modifier = Modifier.padding(horizontal = 20.dp)
+                            ReikaiSectionHeader(
+                                title = "Episodes",
+                                subtitle = if (compactEpisodes) "List view" else "Compact grid",
+                                onActionClick = { compactEpisodes = !compactEpisodes }
                             )
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 20.dp),
@@ -446,14 +532,49 @@ fun DetailScreen(
                                         selected = seasonNum == state.selectedSeason,
                                         onClick = { onSelectSeason(seasonNum) },
                                         shape = CircleShape,
-                                        label = { Text("Season $seasonNum") }
+                                        label = { Text(if (seasonNum == 0) "Specials" else "Season $seasonNum") }
                                     )
                                 }
                             }
                         }
                     }
 
-                    items(episodes, key = { it.id }) { ep ->
+                    if (compactEpisodes) {
+                        item(key = "episodes_compact_grid") {
+                            FlowRow(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                episodes.forEach { ep ->
+                                    Surface(
+                                        color = NuvioSurfaceElevated,
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.1f)),
+                                        modifier = Modifier
+                                            .size(width = 56.dp, height = 44.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable {
+                                                onFetchEpisodeStreams(ep.season, ep.number, ep.title)
+                                                showStreamsSheet = true
+                                            }
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = ep.number.toString(),
+                                                fontWeight = FontWeight.Bold,
+                                                color = NuvioTextPrimary,
+                                                fontSize = 14.sp
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        items(episodes, key = { it.id }) { ep ->
                         Surface(
                             color = NuvioSurface,
                             shape = RoundedCornerShape(14.dp),
@@ -524,6 +645,7 @@ fun DetailScreen(
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }
@@ -1009,26 +1131,196 @@ fun DetailScreen(
     }
 }
 
+private data class ReikaiDetailAction(
+    val label: String,
+    val icon: ImageVector,
+    val active: Boolean = false,
+    val onClick: () -> Unit
+)
+
 @Composable
-private fun DetailCircleAction(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    contentDescription: String,
-    active: Boolean,
-    onClick: () -> Unit
-) {
-    IconButton(
-        onClick = onClick,
-        modifier = Modifier
-            .size(42.dp)
-            .clip(CircleShape)
-            .background(if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f) else NuvioSurfaceElevated)
-            .border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+private fun DetailInfoPill(text: String, accentTint: Boolean = false) {
+    val accent = MaterialTheme.colorScheme.primary
+    Surface(
+        color = if (accentTint) accent.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.12f),
+        shape = CircleShape
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = if (active) MaterialTheme.colorScheme.primary else NuvioTextPrimary,
-            modifier = Modifier.size(20.dp)
+        Text(
+            text = text,
+            color = if (accentTint) accent else Color.White.copy(alpha = 0.90f),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
         )
+    }
+}
+
+@Composable
+private fun ReikaiDetailActionRow(
+    primaryLabel: String,
+    onPrimary: () -> Unit,
+    actions: List<ReikaiDetailAction>,
+    modifier: Modifier = Modifier
+) {
+    val view = LocalView.current
+    val cs = MaterialTheme.colorScheme
+    var expanded by remember { mutableStateOf(false) }
+    val p by animateFloatAsState(
+        targetValue = if (expanded) 1f else 0f,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "detailActionExpand"
+    )
+    val btnHeight = 54.dp
+    val gap = 10.dp
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(btnHeight),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(btnHeight)
+                .clip(RoundedCornerShape(40.dp))
+                .background(Color.White)
+                .clickable(onClick = onPrimary),
+            contentAlignment = Alignment.Center
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PlayArrow,
+                    contentDescription = null,
+                    tint = Color.Black,
+                    modifier = Modifier.size(21.dp)
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = primaryLabel,
+                    color = Color.Black,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        if (actions.isNotEmpty()) {
+            Spacer(Modifier.width(gap))
+            actions.forEach { a ->
+                Box(
+                    modifier = Modifier
+                        .width(btnHeight * p)
+                        .height(btnHeight)
+                        .graphicsLayer { clip = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (p > 0.02f) {
+                        Box(
+                            modifier = Modifier
+                                .size(btnHeight)
+                                .graphicsLayer {
+                                    alpha = p
+                                    val s = 0.86f + 0.14f * p
+                                    scaleX = s
+                                    scaleY = s
+                                }
+                                .clip(CircleShape)
+                                .background(if (a.active) Color.White else cs.surfaceContainerHighest)
+                                .clickable {
+                                    ZuuvioHaptics.perform(view, Haptic.TICK)
+                                    a.onClick()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = a.icon,
+                                contentDescription = a.label,
+                                tint = if (a.active) Color.Black else Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.width(gap * p))
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(btnHeight)
+                    .clip(CircleShape)
+                    .background(if (expanded) Color.White else cs.surfaceContainerHighest)
+                    .clickable {
+                        ZuuvioHaptics.perform(view, Haptic.TICK)
+                        expanded = !expanded
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.MoreHoriz,
+                    contentDescription = "More actions",
+                    tint = if (expanded) Color.Black else Color.White,
+                    modifier = Modifier
+                        .size(24.dp)
+                        .graphicsLayer { rotationZ = 90f * p }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReikaiOutlinedPillButton(
+    icon: ImageVector,
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    Surface(
+        color = if (active) accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.06f),
+        shape = CircleShape,
+        border = BorderStroke(
+            1.dp,
+            if (active) accent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.12f)
+        ),
+        modifier = modifier
+            .height(46.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (active) accent else Color.White,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(7.dp))
+            Text(
+                text = label,
+                color = if (active) accent else Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
