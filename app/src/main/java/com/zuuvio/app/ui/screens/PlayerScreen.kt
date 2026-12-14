@@ -86,6 +86,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -196,6 +197,7 @@ fun PlayerScreen(
         )
     }
     var subtitleSizeSp by remember(settings.subtitleFontSizeSp) { mutableFloatStateOf(settings.subtitleFontSizeSp) }
+    var subtitleDelayMs by remember(settings.subtitleDelayMs) { mutableLongStateOf(settings.subtitleDelayMs) }
     var interactionTick by remember { mutableIntStateOf(0) }
 
     // Gesture HUD state
@@ -999,13 +1001,22 @@ fun PlayerScreen(
                             }
                         }
 
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("Subtitle Size: ${subtitleSizeSp.toInt()} sp", style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
                             Slider(
                                 value = subtitleSizeSp,
                                 onValueChange = { subtitleSizeSp = it },
                                 valueRange = 12f..30f
                             )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text("Delay: ${subtitleDelayMs}ms", style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary, modifier = Modifier.weight(1f))
+                                OutlinedButton(onClick = { subtitleDelayMs -= 500L }) { Text("-0.5s", fontSize = 11.sp) }
+                                OutlinedButton(onClick = { subtitleDelayMs = 0L }) { Text("0", fontSize = 11.sp) }
+                                OutlinedButton(onClick = { subtitleDelayMs += 500L }) { Text("+0.5s", fontSize = 11.sp) }
+                            }
                         }
                     }
 

@@ -1,8 +1,10 @@
 package com.zuuvio.app.ui.components
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
@@ -292,12 +295,16 @@ fun MediaPosterRow(
     cardStyle: CardStyle = CardStyle.POSTER,
     showRatingBadges: Boolean = true,
     hideCardLabels: Boolean = false,
-    onItemClick: (MediaItem) -> Unit
+    watchedIds: Set<String> = emptySet(),
+    onHeaderClick: (() -> Unit)? = null,
+    onItemClick: (MediaItem) -> Unit,
+    onItemLongClick: ((MediaItem) -> Unit)? = null
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(if (onHeaderClick != null) Modifier.clickable(onClick = onHeaderClick) else Modifier)
                 .padding(horizontal = 20.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -335,13 +342,16 @@ fun MediaPosterRow(
                     cardStyle = cardStyle,
                     showRatingBadge = showRatingBadges,
                     hideLabel = hideCardLabels,
-                    onClick = { onItemClick(item) }
+                    isWatched = item.id in watchedIds,
+                    onClick = { onItemClick(item) },
+                    onLongClick = onItemLongClick?.let { cb -> { cb(item) } }
                 )
             }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MediaPosterCard(
     item: MediaItem,
@@ -349,7 +359,9 @@ fun MediaPosterCard(
     modifier: Modifier = Modifier,
     cardStyle: CardStyle = CardStyle.POSTER,
     showRatingBadge: Boolean = true,
-    hideLabel: Boolean = false
+    hideLabel: Boolean = false,
+    isWatched: Boolean = false,
+    onLongClick: (() -> Unit)? = null
 ) {
     val cardWidth = if (cardStyle == CardStyle.LANDSCAPE) 216.dp else 124.dp
     val ratio = if (cardStyle == CardStyle.LANDSCAPE) 16f / 9f else 2f / 3f
@@ -362,7 +374,10 @@ fun MediaPosterCard(
     Column(
         modifier = modifier
             .width(cardWidth)
-            .clickable(onClick = onClick),
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            ),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Box(
@@ -379,6 +394,19 @@ fun MediaPosterCard(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
+            if (isWatched) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Check, contentDescription = "Watched", tint = Color.White, modifier = Modifier.size(13.dp))
+                }
+            }
             if (showRatingBadge) {
                 item.rating?.let { score ->
                     Surface(
@@ -424,10 +452,12 @@ fun MediaPosterCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ContinueWatchingRow(
     items: List<WatchProgress>,
-    onResumeClick: (WatchProgress) -> Unit
+    onResumeClick: (WatchProgress) -> Unit,
+    onLongClick: ((WatchProgress) -> Unit)? = null
 ) {
     if (items.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -446,7 +476,10 @@ fun ContinueWatchingRow(
                 Column(
                     modifier = Modifier
                         .width(228.dp)
-                        .clickable { onResumeClick(progress) },
+                        .combinedClickable(
+                            onClick = { onResumeClick(progress) },
+                            onLongClick = onLongClick?.let { cb -> { cb(progress) } }
+                        ),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Box(

@@ -8,6 +8,7 @@ import com.zuuvio.app.model.InstalledAddon
 import com.zuuvio.app.model.MediaDetail
 import com.zuuvio.app.model.MediaItem
 import com.zuuvio.app.model.MediaType
+import com.zuuvio.app.model.PersonDetail
 import com.zuuvio.app.model.StreamSource
 import com.zuuvio.app.model.StremioManifest
 import com.zuuvio.app.model.SubtitleTrack
@@ -194,6 +195,10 @@ class MediaRepository(
         return addonClient.fetchManifest(normalized).map { manifest: StremioManifest ->
             InstalledAddon(manifestUrl = normalized, manifest = manifest, enabled = true)
         }
+    }
+
+    suspend fun loadPersonDetail(apiKey: String, personId: Int): PersonDetail? {
+        return tmdbClient.fetchPersonDetail(apiKey, personId)
     }
 
     private fun filterItems(items: List<MediaItem>, kidsOnly: Boolean): List<MediaItem> {

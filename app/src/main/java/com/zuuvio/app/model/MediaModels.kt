@@ -38,7 +38,19 @@ data class MediaItem(
 data class CastMember(
     val name: String,
     val character: String = "",
-    val profileUrl: String? = null
+    val profileUrl: String? = null,
+    val tmdbPersonId: Int? = null
+)
+
+@Serializable
+data class PersonDetail(
+    val id: Int,
+    val name: String,
+    val biography: String = "",
+    val birthday: String? = null,
+    val placeOfBirth: String? = null,
+    val profileUrl: String? = null,
+    val knownFor: List<MediaItem> = emptyList()
 )
 
 @Serializable
@@ -108,3 +120,24 @@ data class WatchProgress(
     val progressFraction: Float
         get() = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
 }
+
+@Serializable
+data class CustomCollection(
+    val id: String,
+    val name: String,
+    val emoji: String = "📁",
+    val items: List<MediaItem> = emptyList()
+)
+
+@Serializable
+data class DownloadEntry(
+    val downloadId: Long,
+    val mediaId: String,
+    val title: String,
+    val subtitle: String = "",
+    val url: String,
+    val posterUrl: String? = null,
+    val backdropUrl: String? = null,
+    val type: MediaType = MediaType.MOVIE,
+    val createdAtEpochMs: Long = System.currentTimeMillis()
+)

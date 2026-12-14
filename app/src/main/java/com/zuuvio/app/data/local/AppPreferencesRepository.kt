@@ -8,6 +8,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.zuuvio.app.model.AddonCatalogDef
 import com.zuuvio.app.model.AppSettings
+import com.zuuvio.app.model.CustomCollection
+import com.zuuvio.app.model.DownloadEntry
 import com.zuuvio.app.model.InstalledAddon
 import com.zuuvio.app.model.MediaItem
 import com.zuuvio.app.model.NuvioBackupPayload
@@ -178,6 +180,76 @@ class AppPreferencesRepository(
             val map = decodeLibraries(prefs[Keys.LIBRARIES_BY_PROFILE]).toMutableMap()
             val lib = map[profileId] ?: ProfileLibraryState()
             map[profileId] = lib.copy(continueWatching = emptyList())
+            prefs[Keys.LIBRARIES_BY_PROFILE] = json.encodeToString(map)
+        }
+    }
+
+    suspend fun toggleWatched(profileId: String, itemId: String, markWatched: Boolean? = null) {
+        context.dataStore.edit { prefs ->
+            val map = decodeLibraries(prefs[Keys.LIBRARIES_BY_PROFILE]).toMutableMap()
+            val lib = map[profileId] ?: ProfileLibraryState()
+            val shouldMark = markWatched ?: (itemId !in lib.watchedIds)
+            val nextSet = if (shouldMark) lib.watchedIds + itemId else lib.watchedIds - itemId
+            map[profileId] = lib.copy(watchedIds = nextSet)
+            prefs[Keys.LIBRARIES_BY_PROFILE] = json.encodeToString(map)
+        }
+    }
+
+    suspend fun createCollection(profileId: String, name: String, emoji: String): CustomCollection {
+        val created = CustomCollection(
+            id = UUID.randomUUID().toString(),
+            name = name.trim().ifBlank { "My Collection" },
+            emoji = emoji.ifBlank { "📁" }
+        )
+        context.dataStore.edit { prefs ->
+            val map = decodeLibraries(prefs[Keys.LIBRARIES_BY_PROFILE]).toMutableMap()
+            val lib = map[profileId] ?: ProfileLibraryState()
+            map[profileId] = lib.copy(collections = lib.collections + created)
+            prefs[Keys.LIBRARIES_BY_PROFILE] = json.encodeToString(map)
+        }
+        return created
+    }
+
+    suspend fun deleteCollection(profileId: String, collectionId: String) {
+        context.dataStore.edit { prefs ->
+            val map = decodeLibraries(prefs[Keys.LIBRARIES_BY_PROFILE]).toMutableMap()
+            val lib = map[profileId] ?: ProfileLibraryState()
+            map[profileId] = lib.copy(collections = lib.collections.filterNot { it.id == collectionId })
+            prefs[Keys.LIBRARIES_BY_PROFILE] = json.encodeToString(map)
+        }
+    }
+
+    suspend fun toggleItemInCollection(profileId: String, collectionId: String, item: MediaItem) {
+        context.dataStore.edit { prefs ->
+            val map = decodeLibraries(prefs[Keys.LIBRARIES_BY_PROFILE]).toMutableMap()
+            val lib = map[profileId] ?: ProfileLibraryState()
+            val nextCols = lib.collections.map { col ->
+                if (col.id != collectionId) col
+                else {
+                    val exists = col.items.any { it.id == item.id }
+                    col.copy(items = if (exists) col.items.filterNot { it.id == item.id } else listOf(item) + col.items)
+                }
+            }
+            map[profileId] = lib.copy(collections = nextCols)
+            prefs[Keys.LIBRARIES_BY_PROFILE] = json.encodeToString(map)
+        }
+    }
+
+    suspend fun addDownloadEntry(profileId: String, entry: DownloadEntry) {
+        context.dataStore.edit { prefs ->
+            val map = decodeLibraries(prefs[Keys.LIBRARIES_BY_PROFILE]).toMutableMap()
+            val lib = map[profileId] ?: ProfileLibraryState()
+            val filtered = lib.downloads.filterNot { it.downloadId == entry.downloadId }
+            map[profileId] = lib.copy(downloads = listOf(entry) + filtered)
+            prefs[Keys.LIBRARIES_BY_PROFILE] = json.encodeToString(map)
+        }
+    }
+
+    suspend fun removeDownloadEntry(profileId: String, downloadId: Long) {
+        context.dataStore.edit { prefs ->
+            val map = decodeLibraries(prefs[Keys.LIBRARIES_BY_PROFILE]).toMutableMap()
+            val lib = map[profileId] ?: ProfileLibraryState()
+            map[profileId] = lib.copy(downloads = lib.downloads.filterNot { it.downloadId == downloadId })
             prefs[Keys.LIBRARIES_BY_PROFILE] = json.encodeToString(map)
         }
     }

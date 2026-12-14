@@ -8,12 +8,17 @@ import coil.annotation.ExperimentalCoilApi
 import coil.imageLoader
 import com.zuuvio.app.data.MediaRepository
 import com.zuuvio.app.data.local.AppPreferencesRepository
+import com.zuuvio.app.data.local.DownloadHelper
+import com.zuuvio.app.data.remote.TrackingSyncClient
+import com.zuuvio.app.data.remote.TraktDeviceCodeResponse
 import com.zuuvio.app.model.AppSettings
 import com.zuuvio.app.model.CatalogRow
+import com.zuuvio.app.model.DownloadEntry
 import com.zuuvio.app.model.InstalledAddon
 import com.zuuvio.app.model.MediaDetail
 import com.zuuvio.app.model.MediaItem
 import com.zuuvio.app.model.MediaType
+import com.zuuvio.app.model.PersonDetail
 import com.zuuvio.app.model.ProfileLibraryState
 import com.zuuvio.app.model.StreamSource
 import com.zuuvio.app.model.SubtitleTrack
@@ -62,7 +67,8 @@ data class PlaybackSession(
 
 class MainViewModel(
     private val prefsRepo: AppPreferencesRepository,
-    private val mediaRepo: MediaRepository
+    private val mediaRepo: MediaRepository,
+    private val trackingClient: TrackingSyncClient
 ) : ViewModel() {
 
     val profiles: StateFlow<List<UserProfile>> = prefsRepo.profilesFlow
@@ -114,6 +120,21 @@ class MainViewModel(
 
     private val _exportedBackupJson = MutableStateFlow<String?>(null)
     val exportedBackupJson: StateFlow<String?> = _exportedBackupJson.asStateFlow()
+
+    private val _selectedCatalogRow = MutableStateFlow<CatalogRow?>(null)
+    val selectedCatalogRow: StateFlow<CatalogRow?> = _selectedCatalogRow.asStateFlow()
+
+    private val _personDetail = MutableStateFlow<PersonDetail?>(null)
+    val personDetail: StateFlow<PersonDetail?> = _personDetail.asStateFlow()
+
+    private val _isPersonLoading = MutableStateFlow(false)
+    val isPersonLoading: StateFlow<Boolean> = _isPersonLoading.asStateFlow()
+
+    private val _traktDeviceCode = MutableStateFlow<TraktDeviceCodeResponse?>(null)
+    val traktDeviceCode: StateFlow<TraktDeviceCodeResponse?> = _traktDeviceCode.asStateFlow()
+
+    private val _traktAuthStatus = MutableStateFlow<String?>(null)
+    val traktAuthStatus: StateFlow<String?> = _traktAuthStatus.asStateFlow()
 
     init {
         refreshHome()
@@ -347,6 +368,9 @@ class MainViewModel(
                     streamUrl = session.streamUrl
                 )
             )
+            if (positionMs.toFloat() / durationMs.toFloat() >= 0.85f) {
+                prefsRepo.toggleWatched(profileId, session.mediaId, markWatched = true)
+            }
         }
     }
 
@@ -357,7 +381,171 @@ class MainViewModel(
     fun toggleWatchlist(item: MediaItem) {
         viewModelScope.launch {
             val profileId = prefsRepo.activeProfileIdFlow.first()
+            val wasSaved = activeLibrary.value.watchlist.any { it.id == item.id }
             prefsRepo.toggleWatchlist(profileId, item)
+            val s = prefsRepo.settingsFlow.first()
+            if (s.traktSyncEnabled && s.traktAccessToken.isNotBlank() && s.traktClientId.isNotBlank()) {
+                trackingClient.syncWatchlistItem(s.traktClientId, s.traktAccessToken, item, add = !wasSaved)
+            }
+        }
+    }
+
+    fun toggleWatched(itemId: String, markWatched: Boolean? = null) {
+        viewModelScope.launch {
+            val profileId = prefsRepo.activeProfileIdFlow.first()
+            prefsRepo.toggleWatched(profileId, itemId, markWatched)
+        }
+    }
+
+    fun openCatalogRow(row: CatalogRow) {
+        _selectedCatalogRow.value = row
+    }
+
+    fun openPerson(personId: Int?, fallbackName: String, fallbackUrl: String?) {
+        viewModelScope.launch {
+            _personDetail.value = PersonDetail(
+                id = personId ?: 0,
+                name = fallbackName,
+                profileUrl = fallbackUrl
+            )
+            if (personId == null) return@launch
+            val apiKey = prefsRepo.settingsFlow.first().tmdbApiKey
+            if (apiKey.isBlank()) return@launch
+            _isPersonLoading.value = true
+            mediaRepo.loadPersonDetail(apiKey, personId)?.let { loaded ->
+                _personDetail.value = loaded
+            }
+            _isPersonLoading.value = false
+        }
+    }
+
+    fun createCollection(name: String, emoji: String) {
+        viewModelScope.launch {
+            val profileId = prefsRepo.activeProfileIdFlow.first()
+            prefsRepo.createCollection(profileId, name, emoji)
+        }
+    }
+
+    fun deleteCollection(collectionId: String) {
+        viewModelScope.launch {
+            val profileId = prefsRepo.activeProfileIdFlow.first()
+            prefsRepo.deleteCollection(profileId, collectionId)
+        }
+    }
+
+    fun toggleItemInCollection(collectionId: String, item: MediaItem) {
+        viewModelScope.launch {
+            val profileId = prefsRepo.activeProfileIdFlow.first()
+            prefsRepo.toggleItemInCollection(profileId, collectionId, item)
+        }
+    }
+
+    fun enqueueDownload(
+        context: Context,
+        stream: StreamSource,
+        item: MediaItem,
+        season: Int? = null,
+        episode: Int? = null,
+        episodeTitle: String? = null
+    ) {
+        viewModelScope.launch {
+            val label = if (season != null && episode != null) {
+                "${item.title} S${season}E${episode}"
+            } else {
+                item.title
+            }
+            val downloadId = DownloadHelper.enqueueVideoDownload(context, label, stream.url, stream.headers)
+            val profileId = prefsRepo.activeProfileIdFlow.first()
+            prefsRepo.addDownloadEntry(
+                profileId,
+                DownloadEntry(
+                    downloadId = downloadId,
+                    mediaId = item.id,
+                    title = item.title,
+                    subtitle = if (season != null && episode != null) "S${season}:E${episode} ${episodeTitle.orEmpty()}".trim() else stream.quality,
+                    url = stream.url,
+                    posterUrl = item.posterUrl,
+                    backdropUrl = item.backdropUrl,
+                    type = item.type
+                )
+            )
+            _settingsMessage.value = "Download started: $label"
+        }
+    }
+
+    fun removeDownload(context: Context, downloadId: Long) {
+        viewModelScope.launch {
+            DownloadHelper.removeDownload(context, downloadId)
+            val profileId = prefsRepo.activeProfileIdFlow.first()
+            prefsRepo.removeDownloadEntry(profileId, downloadId)
+        }
+    }
+
+    fun playDownloadedEntry(entry: DownloadEntry, playUri: String) {
+        _activePlayback.value = PlaybackSession(
+            mediaId = entry.mediaId,
+            type = entry.type,
+            title = entry.title,
+            subtitleLabel = entry.subtitle.ifBlank { "Offline Download" },
+            posterUrl = entry.posterUrl,
+            backdropUrl = entry.backdropUrl,
+            streamUrl = playUri
+        )
+    }
+
+    fun startTraktDeviceAuth() {
+        viewModelScope.launch {
+            val s = prefsRepo.settingsFlow.first()
+            if (s.traktClientId.isBlank()) {
+                _traktAuthStatus.value = "Enter your Trakt Client ID first."
+                return@launch
+            }
+            _traktAuthStatus.value = "Requesting device code..."
+            trackingClient.requestTraktDeviceCode(s.traktClientId)
+                .onSuccess { res ->
+                    _traktDeviceCode.value = res
+                    _traktAuthStatus.value = "Enter code ${res.userCode} at ${res.verificationUrl}"
+                }
+                .onFailure { err ->
+                    _traktAuthStatus.value = "Trakt error: ${err.message}"
+                }
+        }
+    }
+
+    fun pollTraktDeviceToken() {
+        viewModelScope.launch {
+            val code = _traktDeviceCode.value ?: return@launch
+            val s = prefsRepo.settingsFlow.first()
+            if (s.traktClientSecret.isBlank()) {
+                _traktAuthStatus.value = "Enter your Trakt Client Secret to complete pairing."
+                return@launch
+            }
+            _traktAuthStatus.value = "Checking authorization..."
+            trackingClient.pollTraktDeviceToken(code.deviceCode, s.traktClientId, s.traktClientSecret)
+                .onSuccess { token ->
+                    val username = trackingClient.fetchTraktUsername(s.traktClientId, token).orEmpty()
+                    prefsRepo.updateSettings(
+                        s.copy(
+                            traktSyncEnabled = true,
+                            traktAccessToken = token,
+                            traktUsername = username
+                        )
+                    )
+                    _traktDeviceCode.value = null
+                    _traktAuthStatus.value = if (username.isNotBlank()) "Connected as @$username" else "Trakt connected!"
+                }
+                .onFailure { err ->
+                    _traktAuthStatus.value = err.message ?: "Not authorized yet — approve on trakt.tv/activate then tap Verify"
+                }
+        }
+    }
+
+    fun disconnectTrakt() {
+        viewModelScope.launch {
+            val s = prefsRepo.settingsFlow.first()
+            prefsRepo.updateSettings(s.copy(traktSyncEnabled = false, traktAccessToken = "", traktUsername = ""))
+            _traktDeviceCode.value = null
+            _traktAuthStatus.value = "Trakt disconnected"
         }
     }
 
@@ -474,11 +662,12 @@ class MainViewModel(
 
     class Factory(
         private val prefsRepo: AppPreferencesRepository,
-        private val mediaRepo: MediaRepository
+        private val mediaRepo: MediaRepository,
+        private val trackingClient: TrackingSyncClient
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return MainViewModel(prefsRepo, mediaRepo) as T
+            return MainViewModel(prefsRepo, mediaRepo, trackingClient) as T
         }
     }
 }

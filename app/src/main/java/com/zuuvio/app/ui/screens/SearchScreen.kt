@@ -48,9 +48,11 @@ import com.zuuvio.app.ui.theme.NuvioTextSecondary
 @Composable
 fun SearchScreen(
     results: List<MediaItem>,
+    watchedIds: Set<String>,
     isSearching: Boolean,
     onSearch: (String) -> Unit,
-    onItemClick: (MediaItem) -> Unit
+    onItemClick: (MediaItem) -> Unit,
+    onItemLongClick: (MediaItem) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
     var filterType by remember { mutableStateOf<MediaType?>(null) }
@@ -148,7 +150,12 @@ fun SearchScreen(
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         items(filtered, key = { it.id }) { item ->
-                            MediaPosterCard(item = item, onClick = { onItemClick(item) })
+                            MediaPosterCard(
+                                item = item,
+                                isWatched = item.id in watchedIds,
+                                onClick = { onItemClick(item) },
+                                onLongClick = { onItemLongClick(item) }
+                            )
                         }
                     }
                 }

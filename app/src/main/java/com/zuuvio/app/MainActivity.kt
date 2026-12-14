@@ -7,37 +7,73 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Bookmarks
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.zuuvio.app.model.MediaItem
+import com.zuuvio.app.model.MediaType
+import com.zuuvio.app.model.WatchProgress
 import com.zuuvio.app.ui.components.FloatingNavItem
 import com.zuuvio.app.ui.components.FloatingNavigationBar
 import com.zuuvio.app.ui.screens.AddonsScreen
+import com.zuuvio.app.ui.screens.CatalogBrowseScreen
 import com.zuuvio.app.ui.screens.DetailScreen
 import com.zuuvio.app.ui.screens.HomeScreen
 import com.zuuvio.app.ui.screens.LibraryScreen
+import com.zuuvio.app.ui.screens.PersonDetailScreen
 import com.zuuvio.app.ui.screens.PlayerScreen
 import com.zuuvio.app.ui.screens.ProfilePickerScreen
 import com.zuuvio.app.ui.screens.SearchScreen
 import com.zuuvio.app.ui.screens.SettingsScreen
 import com.zuuvio.app.ui.theme.NuvioBg
+import com.zuuvio.app.ui.theme.NuvioSurface
+import com.zuuvio.app.ui.theme.NuvioSurfaceElevated
+import com.zuuvio.app.ui.theme.NuvioTextPrimary
+import com.zuuvio.app.ui.theme.NuvioTextSecondary
 import com.zuuvio.app.ui.theme.NuvioTheme
 import com.zuuvio.app.ui.viewmodel.MainViewModel
 
@@ -48,6 +84,8 @@ private sealed class AppRoute(val route: String, val label: String, val icon: Im
     data object Settings : AppRoute("settings", "Settings", Icons.Default.Settings)
     data object Addons : AppRoute("addons", "Addons")
     data object Detail : AppRoute("detail", "Detail")
+    data object Catalog : AppRoute("catalog", "Catalog")
+    data object Person : AppRoute("person", "Person")
     data object Player : AppRoute("player", "Player")
     data object Profiles : AppRoute("profiles", "Profiles")
 }
@@ -63,7 +101,11 @@ class MainActivity : ComponentActivity() {
         val app = application as ZuuvioApplication
         setContent {
             val vm: MainViewModel = viewModel(
-                factory = MainViewModel.Factory(app.preferencesRepository, app.mediaRepository)
+                factory = MainViewModel.Factory(
+                    app.preferencesRepository,
+                    app.mediaRepository,
+                    app.trackingSyncClient
+                )
             )
             val settings by vm.settings.collectAsState()
             NuvioTheme(accentColor = Color(settings.resolvedAccentColorHex())) {
@@ -73,8 +115,10 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NuvioAppRoot(vm: MainViewModel) {
+    val context = LocalContext.current
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -93,6 +137,14 @@ private fun NuvioAppRoot(vm: MainViewModel) {
     val addonMessage by vm.addonMessage.collectAsState()
     val settingsMessage by vm.settingsMessage.collectAsState()
     val exportedBackupJson by vm.exportedBackupJson.collectAsState()
+    val selectedCatalogRow by vm.selectedCatalogRow.collectAsState()
+    val personDetail by vm.personDetail.collectAsState()
+    val isPersonLoading by vm.isPersonLoading.collectAsState()
+    val traktDeviceCode by vm.traktDeviceCode.collectAsState()
+    val traktAuthStatus by vm.traktAuthStatus.collectAsState()
+
+    var actionSheetItem by remember { mutableStateOf<MediaItem?>(null) }
+    var actionSheetProgress by remember { mutableStateOf<WatchProgress?>(null) }
 
     val floatingTabs = listOf(
         FloatingNavItem(AppRoute.Home.route, AppRoute.Home.label, Icons.Default.Home),
@@ -124,10 +176,28 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                         vm.openDetail(item)
                         navController.navigate(AppRoute.Detail.route)
                     },
+                    onItemLongClick = { item ->
+                        actionSheetProgress = null
+                        actionSheetItem = item
+                    },
+                    onOpenCatalogRow = { row ->
+                        vm.openCatalogRow(row)
+                        navController.navigate(AppRoute.Catalog.route)
+                    },
                     onToggleWatchlist = vm::toggleWatchlist,
                     onResumeProgress = { progress ->
                         vm.resumeWatchProgress(progress)
                         navController.navigate(AppRoute.Player.route)
+                    },
+                    onProgressLongClick = { progress ->
+                        actionSheetProgress = progress
+                        actionSheetItem = MediaItem(
+                            id = progress.mediaId,
+                            title = progress.title,
+                            type = progress.type,
+                            posterUrl = progress.posterUrl,
+                            backdropUrl = progress.backdropUrl
+                        )
                     },
                     onSwitchProfileClick = { navController.navigate(AppRoute.Profiles.route) },
                     onOpenAddons = { navController.navigate(AppRoute.Addons.route) }
@@ -137,11 +207,16 @@ private fun NuvioAppRoot(vm: MainViewModel) {
             composable(AppRoute.Search.route) {
                 SearchScreen(
                     results = searchResults,
+                    watchedIds = library.watchedIds,
                     isSearching = isSearching,
                     onSearch = vm::search,
                     onItemClick = { item ->
                         vm.openDetail(item)
                         navController.navigate(AppRoute.Detail.route)
+                    },
+                    onItemLongClick = { item ->
+                        actionSheetProgress = null
+                        actionSheetItem = item
                     }
                 )
             }
@@ -154,11 +229,22 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                         vm.openDetail(item)
                         navController.navigate(AppRoute.Detail.route)
                     },
+                    onItemLongClick = { item ->
+                        actionSheetProgress = null
+                        actionSheetItem = item
+                    },
                     onResumeProgress = { progress ->
                         vm.resumeWatchProgress(progress)
                         navController.navigate(AppRoute.Player.route)
                     },
-                    onRemoveProgress = vm::removeProgress
+                    onRemoveProgress = vm::removeProgress,
+                    onCreateCollection = vm::createCollection,
+                    onDeleteCollection = vm::deleteCollection,
+                    onPlayDownload = { entry, uri ->
+                        vm.playDownloadedEntry(entry, uri)
+                        navController.navigate(AppRoute.Player.route)
+                    },
+                    onRemoveDownload = { id -> vm.removeDownload(context, id) }
                 )
             }
 
@@ -169,8 +255,13 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                     settings = settings,
                     statusMessage = settingsMessage,
                     exportedBackupJson = exportedBackupJson,
+                    traktDeviceCode = traktDeviceCode,
+                    traktAuthStatus = traktAuthStatus,
                     onSaveSettings = vm::saveSettings,
                     onResetSettings = vm::resetAllSettings,
+                    onStartTraktPairing = vm::startTraktDeviceAuth,
+                    onVerifyTraktPairing = vm::pollTraktDeviceToken,
+                    onDisconnectTrakt = vm::disconnectTrakt,
                     onOpenProfiles = { navController.navigate(AppRoute.Profiles.route) },
                     onOpenAddons = { navController.navigate(AppRoute.Addons.route) },
                     onClearHistory = vm::clearWatchHistory,
@@ -192,22 +283,67 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                 )
             }
 
+            composable(AppRoute.Catalog.route) {
+                val row = selectedCatalogRow
+                if (row != null) {
+                    CatalogBrowseScreen(
+                        row = row,
+                        watchedIds = library.watchedIds,
+                        onBack = { navController.popBackStack() },
+                        onItemClick = { item ->
+                            vm.openDetail(item)
+                            navController.navigate(AppRoute.Detail.route)
+                        },
+                        onItemLongClick = { item ->
+                            actionSheetProgress = null
+                            actionSheetItem = item
+                        }
+                    )
+                }
+            }
+
+            composable(AppRoute.Person.route) {
+                PersonDetailScreen(
+                    person = personDetail,
+                    isLoading = isPersonLoading,
+                    watchedIds = library.watchedIds,
+                    onBack = { navController.popBackStack() },
+                    onItemClick = { item ->
+                        vm.openDetail(item)
+                        navController.navigate(AppRoute.Detail.route)
+                    }
+                )
+            }
+
             composable(AppRoute.Detail.route) {
                 val detailItemId = detailState.detail?.item?.id
                 val isInWatchlist = detailItemId != null && library.watchlist.any { it.id == detailItemId }
+                val isWatched = detailItemId != null && detailItemId in library.watchedIds
                 DetailScreen(
                     state = detailState,
                     isInWatchlist = isInWatchlist,
+                    isWatched = isWatched,
+                    collections = library.collections,
                     useExternalPlayer = settings.useExternalPlayer,
                     showCastRow = settings.showCastRow,
                     onBack = { navController.popBackStack() },
                     onToggleWatchlist = vm::toggleWatchlist,
+                    onToggleWatched = { id -> vm.toggleWatched(id) },
+                    onToggleInCollection = vm::toggleItemInCollection,
+                    onCreateCollection = vm::createCollection,
+                    onCastClick = { member ->
+                        vm.openPerson(member.tmdbPersonId, member.name, member.profileUrl)
+                        navController.navigate(AppRoute.Person.route)
+                    },
                     onSelectSeason = vm::selectSeason,
                     onFetchMovieStreams = vm::fetchStreamsForMovie,
                     onFetchEpisodeStreams = vm::fetchStreamsForEpisode,
                     onPlayStream = { stream ->
                         vm.startPlayback(stream)
                         navController.navigate(AppRoute.Player.route)
+                    },
+                    onDownloadStream = { stream, item, s, e, epTitle ->
+                        vm.enqueueDownload(context, stream, item, s, e, epTitle)
                     }
                 )
             }
@@ -258,6 +394,107 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                 },
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
+        }
+    }
+
+    // Long-Press Action Sheet (Nuvio MediaActionOverlay / ContinueWatchingActionSheet)
+    val sheetItem = actionSheetItem
+    if (sheetItem != null) {
+        val inWatchlist = library.watchlist.any { it.id == sheetItem.id }
+        val isWatched = sheetItem.id in library.watchedIds
+        ModalBottomSheet(
+            onDismissRequest = {
+                actionSheetItem = null
+                actionSheetProgress = null
+            },
+            containerColor = NuvioSurface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = sheetItem.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = NuvioTextPrimary
+                )
+                Text(
+                    text = sheetItem.type.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = NuvioTextSecondary
+                )
+                Spacer(Modifier.height(4.dp))
+
+                ActionSheetRow(
+                    icon = Icons.Default.Info,
+                    label = "Open Details",
+                    onClick = {
+                        val target = sheetItem
+                        actionSheetItem = null
+                        actionSheetProgress = null
+                        vm.openDetail(target)
+                        navController.navigate(AppRoute.Detail.route)
+                    }
+                )
+                ActionSheetRow(
+                    icon = if (inWatchlist) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                    label = if (inWatchlist) "Remove from Watchlist" else "Add to Watchlist",
+                    onClick = {
+                        vm.toggleWatchlist(sheetItem)
+                        actionSheetItem = null
+                        actionSheetProgress = null
+                    }
+                )
+                ActionSheetRow(
+                    icon = Icons.Default.CheckCircle,
+                    label = if (isWatched) "Mark as Unwatched" else "Mark as Watched",
+                    onClick = {
+                        vm.toggleWatched(sheetItem.id)
+                        actionSheetItem = null
+                        actionSheetProgress = null
+                    }
+                )
+                if (actionSheetProgress != null) {
+                    ActionSheetRow(
+                        icon = Icons.Default.Delete,
+                        label = "Remove from Continue Watching",
+                        onClick = {
+                            vm.removeProgress(sheetItem.id)
+                            actionSheetItem = null
+                            actionSheetProgress = null
+                        }
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionSheetRow(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        color = NuvioSurfaceElevated,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Text(label, style = MaterialTheme.typography.titleMedium, color = NuvioTextPrimary)
         }
     }
 }

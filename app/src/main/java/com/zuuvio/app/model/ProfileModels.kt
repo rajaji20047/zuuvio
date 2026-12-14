@@ -122,6 +122,9 @@ data class AppSettings(
     // Integrations (Trakt & SIMKL)
     val traktSyncEnabled: Boolean = false,
     val traktClientId: String = "",
+    val traktClientSecret: String = "",
+    val traktAccessToken: String = "",
+    val traktUsername: String = "",
     val simklSyncEnabled: Boolean = false,
     val simklClientId: String = "",
     val autoScrobble: Boolean = true
@@ -139,7 +142,10 @@ data class AppSettings(
 @Serializable
 data class ProfileLibraryState(
     val watchlist: List<MediaItem> = emptyList(),
-    val continueWatching: List<WatchProgress> = emptyList()
+    val continueWatching: List<WatchProgress> = emptyList(),
+    val watchedIds: Set<String> = emptySet(),
+    val collections: List<CustomCollection> = emptyList(),
+    val downloads: List<DownloadEntry> = emptyList()
 )
 
 @Serializable

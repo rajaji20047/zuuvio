@@ -1,6 +1,8 @@
 package com.zuuvio.app.ui.screens
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -91,6 +93,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zuuvio.app.R
+import com.zuuvio.app.data.remote.TraktDeviceCodeResponse
 import com.zuuvio.app.model.AccentPreset
 import com.zuuvio.app.model.AppSettings
 import com.zuuvio.app.model.AspectMode
@@ -147,8 +150,13 @@ fun SettingsScreen(
     settings: AppSettings,
     statusMessage: String?,
     exportedBackupJson: String?,
+    traktDeviceCode: TraktDeviceCodeResponse?,
+    traktAuthStatus: String?,
     onSaveSettings: (AppSettings) -> Unit,
     onResetSettings: () -> Unit,
+    onStartTraktPairing: () -> Unit,
+    onVerifyTraktPairing: () -> Unit,
+    onDisconnectTrakt: () -> Unit,
     onOpenProfiles: () -> Unit,
     onOpenAddons: () -> Unit,
     onClearHistory: () -> Unit,
@@ -1000,6 +1008,56 @@ fun SettingsScreen(
                                 onClick = { showKeysDialog = true }
                             )
                             NuvioSettingsDivider()
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = if (settings.traktAccessToken.isNotBlank()) {
+                                        "Trakt Connected ${if (settings.traktUsername.isNotBlank()) "(@${settings.traktUsername})" else ""}"
+                                    } else {
+                                        "Trakt Device Pairing"
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = NuvioTextPrimary
+                                )
+                                if (!traktAuthStatus.isNullOrBlank()) {
+                                    Text(traktAuthStatus, style = MaterialTheme.typography.labelMedium, color = NuvioSecondary)
+                                }
+                                if (traktDeviceCode != null) {
+                                    Surface(
+                                        color = NuvioSurfaceElevated,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text("Activation Code: ${traktDeviceCode.userCode}", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Color.White)
+                                            Text("Open ${traktDeviceCode.verificationUrl} and enter this code.", style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                OutlinedButton(onClick = {
+                                                    clipboard.setText(AnnotatedString(traktDeviceCode.userCode))
+                                                }) { Text("Copy Code") }
+                                                OutlinedButton(onClick = {
+                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(traktDeviceCode.verificationUrl)))
+                                                }) { Text("Activate") }
+                                                Button(onClick = onVerifyTraktPairing) { Text("Verify") }
+                                            }
+                                        }
+                                    }
+                                } else if (settings.traktAccessToken.isBlank()) {
+                                    OutlinedButton(onClick = onStartTraktPairing, modifier = Modifier.fillMaxWidth()) {
+                                        Text("Connect Trakt via Device Code")
+                                    }
+                                } else {
+                                    OutlinedButton(onClick = onDisconnectTrakt, modifier = Modifier.fillMaxWidth()) {
+                                        Text("Disconnect Trakt")
+                                    }
+                                }
+                            }
+                            NuvioSettingsDivider()
                             NuvioToggleRow(
                                 title = "Trakt Sync",
                                 subtitle = "Sync watchlist & watched history with Trakt",
@@ -1102,6 +1160,7 @@ fun SettingsScreen(
     if (showKeysDialog) {
         var tmdbKey by remember(settings.tmdbApiKey) { mutableStateOf(settings.tmdbApiKey) }
         var traktId by remember(settings.traktClientId) { mutableStateOf(settings.traktClientId) }
+        var traktSecret by remember(settings.traktClientSecret) { mutableStateOf(settings.traktClientSecret) }
         var simklId by remember(settings.simklClientId) { mutableStateOf(settings.simklClientId) }
 
         AlertDialog(
@@ -1124,6 +1183,13 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
+                        value = traktSecret,
+                        onValueChange = { traktSecret = it },
+                        label = { Text("Trakt Client Secret (for Device Auth)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
                         value = simklId,
                         onValueChange = { simklId = it },
                         label = { Text("SIMKL Client ID") },
@@ -1139,6 +1205,7 @@ fun SettingsScreen(
                             settings.copy(
                                 tmdbApiKey = tmdbKey.trim(),
                                 traktClientId = traktId.trim(),
+                                traktClientSecret = traktSecret.trim(),
                                 simklClientId = simklId.trim()
                             )
                         )

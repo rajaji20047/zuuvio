@@ -31,6 +31,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CheckCircleOutline
+import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PlayArrow
@@ -68,6 +72,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.zuuvio.app.model.CastMember
+import com.zuuvio.app.model.CustomCollection
 import com.zuuvio.app.model.MediaItem
 import com.zuuvio.app.model.MediaType
 import com.zuuvio.app.model.StreamSource
@@ -88,19 +94,27 @@ import java.util.Locale
 fun DetailScreen(
     state: DetailUiState,
     isInWatchlist: Boolean,
+    isWatched: Boolean,
+    collections: List<CustomCollection>,
     useExternalPlayer: Boolean,
     showCastRow: Boolean = true,
     onBack: () -> Unit,
     onToggleWatchlist: (MediaItem) -> Unit,
+    onToggleWatched: (String) -> Unit,
+    onToggleInCollection: (collectionId: String, MediaItem) -> Unit,
+    onCreateCollection: (name: String, emoji: String) -> Unit,
+    onCastClick: (CastMember) -> Unit,
     onSelectSeason: (Int) -> Unit,
     onFetchMovieStreams: () -> Unit,
     onFetchEpisodeStreams: (season: Int, episode: Int, title: String) -> Unit,
-    onPlayStream: (StreamSource) -> Unit
+    onPlayStream: (StreamSource) -> Unit,
+    onDownloadStream: (StreamSource, MediaItem, season: Int?, episode: Int?, episodeTitle: String?) -> Unit
 ) {
     val context = LocalContext.current
     val detail = state.detail
     var showStreamsSheet by remember { mutableStateOf(false) }
     var showCustomUrlDialog by remember { mutableStateOf(false) }
+    var showCollectionDialog by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
@@ -228,6 +242,36 @@ fun DetailScreen(
                                 )
                             }
 
+                            IconButton(
+                                onClick = { onToggleWatched(item.id) },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isWatched) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f) else NuvioSurfaceElevated)
+                                    .border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                            ) {
+                                Icon(
+                                    imageVector = if (isWatched) Icons.Default.CheckCircle else Icons.Default.CheckCircleOutline,
+                                    contentDescription = "Mark Watched",
+                                    tint = if (isWatched) MaterialTheme.colorScheme.primary else NuvioTextPrimary
+                                )
+                            }
+
+                            IconButton(
+                                onClick = { showCollectionDialog = true },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(NuvioSurfaceElevated)
+                                    .border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CreateNewFolder,
+                                    contentDescription = "Collections",
+                                    tint = NuvioTextPrimary
+                                )
+                            }
+
                             detail.trailerUrl?.let { trailer ->
                                 IconButton(
                                     onClick = {
@@ -279,7 +323,9 @@ fun DetailScreen(
                             ) {
                                 items(detail.cast, key = { "${it.name}_${it.character}" }) { member ->
                                     Column(
-                                        modifier = Modifier.width(84.dp),
+                                        modifier = Modifier
+                                            .width(84.dp)
+                                            .clickable { onCastClick(member) },
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
@@ -559,6 +605,20 @@ fun DetailScreen(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
+                                        if (!stream.isExternal) {
+                                            IconButton(onClick = {
+                                                onDownloadStream(
+                                                    stream,
+                                                    detail!!.item,
+                                                    state.streamTargetSeason,
+                                                    state.streamTargetEpisode,
+                                                    state.streamTargetEpisodeTitle
+                                                )
+                                                showStreamsSheet = false
+                                            }) {
+                                                Icon(Icons.Default.Download, contentDescription = "Download", tint = NuvioTextSecondary)
+                                            }
+                                        }
                                         IconButton(onClick = {
                                             val intent = Intent(Intent.ACTION_VIEW).apply {
                                                 setDataAndType(Uri.parse(stream.url), "video/*")
@@ -615,6 +675,66 @@ fun DetailScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showCustomUrlDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showCollectionDialog && detail != null) {
+        var newColName by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showCollectionDialog = false },
+            title = { Text("Add to Collection") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (collections.isEmpty()) {
+                        Text("No collections yet — create one below:", color = NuvioTextSecondary)
+                    } else {
+                        collections.forEach { col ->
+                            val inCol = col.items.any { it.id == detail.item.id }
+                            Surface(
+                                color = if (inCol) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else NuvioSurfaceElevated,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onToggleInCollection(col.id, detail.item) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("${col.emoji} ${col.name}", color = NuvioTextPrimary)
+                                    Text(if (inCol) "Saved" else "Add", color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = newColName,
+                            onValueChange = { newColName = it },
+                            label = { Text("New collection") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = {
+                                if (newColName.isNotBlank()) {
+                                    onCreateCollection(newColName, "🎬")
+                                    newColName = ""
+                                }
+                            }
+                        ) {
+                            Text("Add")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCollectionDialog = false }) { Text("Done") }
             }
         )
     }

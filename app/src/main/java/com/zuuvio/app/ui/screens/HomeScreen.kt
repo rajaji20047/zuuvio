@@ -73,8 +73,11 @@ fun HomeScreen(
     isLoading: Boolean,
     onRefresh: () -> Unit,
     onItemClick: (MediaItem) -> Unit,
+    onItemLongClick: (MediaItem) -> Unit,
+    onOpenCatalogRow: (CatalogRow) -> Unit,
     onToggleWatchlist: (MediaItem) -> Unit,
     onResumeProgress: (WatchProgress) -> Unit,
+    onProgressLongClick: (WatchProgress) -> Unit,
     onSwitchProfileClick: () -> Unit,
     onOpenAddons: () -> Unit
 ) {
@@ -136,7 +139,8 @@ fun HomeScreen(
                     item(key = "continue_watching") {
                         ContinueWatchingRow(
                             items = library.continueWatching,
-                            onResumeClick = onResumeProgress
+                            onResumeClick = onResumeProgress,
+                            onLongClick = onProgressLongClick
                         )
                     }
                 }
@@ -147,7 +151,10 @@ fun HomeScreen(
                         cardStyle = settings.cardStyle,
                         showRatingBadges = settings.showRatingBadges,
                         hideCardLabels = settings.hideCardLabels,
-                        onItemClick = onItemClick
+                        watchedIds = library.watchedIds,
+                        onHeaderClick = { onOpenCatalogRow(row) },
+                        onItemClick = onItemClick,
+                        onItemLongClick = onItemLongClick
                     )
                 }
             }

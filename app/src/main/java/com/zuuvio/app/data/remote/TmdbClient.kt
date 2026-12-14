@@ -5,6 +5,7 @@ import com.zuuvio.app.model.Episode
 import com.zuuvio.app.model.MediaDetail
 import com.zuuvio.app.model.MediaItem
 import com.zuuvio.app.model.MediaType
+import com.zuuvio.app.model.PersonDetail
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -44,9 +45,41 @@ private data class TmdbGenreDto(val id: Int, val name: String)
 
 @Serializable
 private data class TmdbCastDto(
+    val id: Int? = null,
     val name: String,
     val character: String = "",
     @SerialName("profile_path") val profilePath: String? = null
+)
+
+@Serializable
+private data class TmdbPersonCreditDto(
+    val id: Int,
+    val title: String? = null,
+    val name: String? = null,
+    val overview: String = "",
+    @SerialName("poster_path") val posterPath: String? = null,
+    @SerialName("backdrop_path") val backdropPath: String? = null,
+    @SerialName("release_date") val releaseDate: String? = null,
+    @SerialName("first_air_date") val firstAirDate: String? = null,
+    @SerialName("vote_average") val voteAverage: Double? = null,
+    @SerialName("media_type") val mediaType: String? = null,
+    val popularity: Double = 0.0
+)
+
+@Serializable
+private data class TmdbPersonCreditsWrapper(
+    val cast: List<TmdbPersonCreditDto> = emptyList()
+)
+
+@Serializable
+private data class TmdbPersonDto(
+    val id: Int,
+    val name: String = "",
+    val biography: String = "",
+    val birthday: String? = null,
+    @SerialName("place_of_birth") val placeOfBirth: String? = null,
+    @SerialName("profile_path") val profilePath: String? = null,
+    @SerialName("combined_credits") val combinedCredits: TmdbPersonCreditsWrapper? = null
 )
 
 @Serializable
@@ -186,10 +219,46 @@ class TmdbClient(
                     CastMember(
                         name = it.name,
                         character = it.character,
-                        profileUrl = it.profilePath?.let { p -> "$IMAGE_W500$p" }
+                        profileUrl = it.profilePath?.let { p -> "$IMAGE_W500$p" },
+                        tmdbPersonId = it.id
                     )
                 }.orEmpty(),
                 episodesBySeason = episodesBySeason
+            )
+        }.getOrNull()
+    }
+
+    suspend fun fetchPersonDetail(apiKey: String, personId: Int): PersonDetail? = withContext(Dispatchers.IO) {
+        if (apiKey.isBlank()) return@withContext null
+        runCatching {
+            val url = "https://api.themoviedb.org/3/person/$personId?api_key=$apiKey&append_to_response=combined_credits"
+            val dto = json.decodeFromString<TmdbPersonDto>(getString(url))
+            val credits = dto.combinedCredits?.cast.orEmpty()
+                .filter { it.mediaType == "movie" || it.mediaType == "tv" }
+                .distinctBy { it.id }
+                .sortedByDescending { it.popularity }
+                .take(20)
+                .map { c ->
+                    MediaItem(
+                        id = "tmdb:${c.id}",
+                        title = c.title ?: c.name ?: "Untitled",
+                        type = if (c.mediaType == "tv") MediaType.SERIES else MediaType.MOVIE,
+                        posterUrl = c.posterPath?.let { "$IMAGE_W500$it" },
+                        backdropUrl = c.backdropPath?.let { "$IMAGE_ORIGINAL$it" },
+                        overview = c.overview,
+                        year = (c.releaseDate ?: c.firstAirDate)?.take(4),
+                        rating = c.voteAverage,
+                        tmdbId = c.id
+                    )
+                }
+            PersonDetail(
+                id = dto.id,
+                name = dto.name,
+                biography = dto.biography,
+                birthday = dto.birthday,
+                placeOfBirth = dto.placeOfBirth,
+                profileUrl = dto.profilePath?.let { "$IMAGE_W500$it" },
+                knownFor = credits
             )
         }.getOrNull()
     }
