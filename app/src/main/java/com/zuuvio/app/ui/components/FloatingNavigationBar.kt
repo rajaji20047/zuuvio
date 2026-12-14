@@ -36,20 +36,22 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.zuuvio.app.ui.theme.NuvioGlass
+import com.zuuvio.app.model.UserProfile
 import com.zuuvio.app.ui.theme.NuvioTextPrimary
 import com.zuuvio.app.ui.theme.NuvioTextSecondary
 
 data class FloatingNavItem(
     val route: String,
     val label: String,
-    val icon: ImageVector
+    val icon: ImageVector,
+    val isProfileTab: Boolean = false
 )
 
 @Composable
 fun FloatingNavigationBar(
     items: List<FloatingNavItem>,
     selectedRoute: String?,
+    activeProfile: UserProfile,
     onSelect: (FloatingNavItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -57,40 +59,40 @@ fun FloatingNavigationBar(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(start = 20.dp, end = 20.dp, bottom = 10.dp),
+            .padding(start = 18.dp, end = 18.dp, bottom = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
             modifier = Modifier
                 .widthIn(max = 420.dp)
                 .fillMaxWidth()
-                .height(64.dp)
+                .height(62.dp)
                 .clip(CircleShape)
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            NuvioGlass.copy(alpha = 0.94f),
-                            Color(0xF00B0B10)
+                            Color(0xE0181820),
+                            Color(0xEB0E0E14)
                         )
                     )
                 )
-                .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .border(0.85.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                .padding(horizontal = 6.dp, vertical = 5.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
             items.forEach { item ->
                 val selected = selectedRoute == item.route
                 val scale by animateFloatAsState(
-                    targetValue = if (selected) 1.04f else 1f,
+                    targetValue = if (selected) 1.03f else 1f,
                     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                     label = "tabScale"
                 )
                 val pillColor by animateColorAsState(
-                    targetValue = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else Color.Transparent,
+                    targetValue = if (selected) Color.White.copy(alpha = 0.14f) else Color.Transparent,
                     label = "tabPill"
                 )
-                val contentColor by animateColorAsState(
+                val labelColor by animateColorAsState(
                     targetValue = if (selected) NuvioTextPrimary else NuvioTextSecondary,
                     label = "tabTint"
                 )
@@ -101,30 +103,42 @@ fun FloatingNavigationBar(
                         .scale(scale)
                         .clip(RoundedCornerShape(26.dp))
                         .background(pillColor)
-                        .border(
-                            width = if (selected) 0.75.dp else 0.dp,
-                            color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else Color.Transparent,
-                            shape = RoundedCornerShape(26.dp)
-                        )
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ) { onSelect(item) }
-                        .padding(vertical = 6.dp),
+                        .padding(vertical = 5.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Icon(
-                        imageVector = item.icon,
-                        contentDescription = item.label,
-                        tint = if (selected) MaterialTheme.colorScheme.primary else contentColor,
-                        modifier = Modifier.size(21.dp)
-                    )
+                    if (item.isProfileTab) {
+                        Box(
+                            modifier = Modifier
+                                .size(23.dp)
+                                .clip(CircleShape)
+                                .background(Color(activeProfile.accentColorHex).copy(alpha = 0.35f))
+                                .border(
+                                    width = if (selected) 1.5.dp else 1.dp,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.45f),
+                                    shape = CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(text = activeProfile.avatarEmoji, fontSize = 12.sp)
+                        }
+                    } else {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = item.label,
+                            tint = if (selected) MaterialTheme.colorScheme.primary else NuvioTextSecondary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                     Text(
                         text = item.label,
                         fontSize = 10.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = contentColor,
+                        color = labelColor,
                         maxLines = 1
                     )
                 }

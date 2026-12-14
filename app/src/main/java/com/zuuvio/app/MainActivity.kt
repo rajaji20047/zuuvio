@@ -150,7 +150,7 @@ private fun NuvioAppRoot(vm: MainViewModel) {
         FloatingNavItem(AppRoute.Home.route, AppRoute.Home.label, Icons.Default.Home),
         FloatingNavItem(AppRoute.Search.route, AppRoute.Search.label, Icons.Default.Search),
         FloatingNavItem(AppRoute.Library.route, AppRoute.Library.label, Icons.Default.Bookmarks),
-        FloatingNavItem(AppRoute.Settings.route, AppRoute.Settings.label, Icons.Default.Settings)
+        FloatingNavItem(AppRoute.Settings.route, "Profile", Icons.Default.Settings, isProfileTab = true)
     )
     val showFloatingBar = currentRoute in floatingTabs.map { it.route }
 
@@ -166,7 +166,6 @@ private fun NuvioAppRoot(vm: MainViewModel) {
         ) {
             composable(AppRoute.Home.route) {
                 HomeScreen(
-                    activeProfile = activeProfile,
                     settings = settings,
                     rows = homeRows,
                     library = library,
@@ -184,7 +183,6 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                         vm.openCatalogRow(row)
                         navController.navigate(AppRoute.Catalog.route)
                     },
-                    onToggleWatchlist = vm::toggleWatchlist,
                     onResumeProgress = { progress ->
                         vm.resumeWatchProgress(progress)
                         navController.navigate(AppRoute.Player.route)
@@ -199,7 +197,6 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                             backdropUrl = progress.backdropUrl
                         )
                     },
-                    onSwitchProfileClick = { navController.navigate(AppRoute.Profiles.route) },
                     onOpenAddons = { navController.navigate(AppRoute.Addons.route) }
                 )
             }
@@ -383,6 +380,7 @@ private fun NuvioAppRoot(vm: MainViewModel) {
             FloatingNavigationBar(
                 items = floatingTabs,
                 selectedRoute = currentRoute,
+                activeProfile = activeProfile,
                 onSelect = { tab ->
                     navController.navigate(tab.route) {
                         popUpTo(navController.graph.findStartDestination().id) {
