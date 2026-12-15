@@ -148,7 +148,7 @@ import com.zuuvio.app.ui.theme.NuvioTextSecondary
 
 private enum class SettingsPage(
     val title: String,
-    val parent: SettingsPage? = ROOT
+    val parent: SettingsPage?
 ) {
     ROOT("Settings", null),
     ACCOUNT("Account", ROOT),
@@ -1319,13 +1319,13 @@ fun SettingsScreen(
                                 onSelect = { onSaveSettings(settings.copy(useExternalPlayer = it.first)) }
                             )
                             if (settings.useExternalPlayer) {
-                                val players = remember { ExternalPlayer.installedPlayers(context) }
+                                val players = remember { ExternalPlayer.installed(context) }
                                 NuvioSettingsDivider(hasIcon = false)
                                 NuvioChipGroupRow(
                                     title = "External Player App",
                                     description = "Open playback with system chooser or selected app",
-                                    items = listOf("" to "System Chooser") + players.map { it.pkg to it.label },
-                                    selected = (settings.externalPlayerPackage to (players.firstOrNull { it.pkg == settings.externalPlayerPackage }?.label ?: "System Chooser")),
+                                    items = listOf("" to "System Chooser") + players.map { it.packageName to it.label },
+                                    selected = (settings.externalPlayerPackage to (players.firstOrNull { it.packageName == settings.externalPlayerPackage }?.label ?: "System Chooser")),
                                     labelOf = { it.second },
                                     onSelect = { onSaveSettings(settings.copy(externalPlayerPackage = it.first)) }
                                 )
@@ -1855,12 +1855,12 @@ fun SettingsScreen(
             // DEBUG LOGS PAGE
             // =========================================================================
             if (page == SettingsPage.DEBUG_LOGS) {
-                val logs = remember(debugRefreshTick) {
-                    val base = CrashGuard.getLogs().toMutableList()
-                    CrashGuard.lastError?.let { base.add(0, "[LAST CRASH]\n$it") }
-                    base
-                }
                 item {
+                    val logs = remember(debugRefreshTick) {
+                        val base = CrashGuard.getLogs().toMutableList()
+                        CrashGuard.lastError?.let { base.add(0, "[LAST CRASH]\n$it") }
+                        base
+                    }
                     NuvioSettingsSection(title = "ACTIONS") {
                         NuvioSettingsGroup {
                             NuvioNavigationRow(
@@ -1885,6 +1885,11 @@ fun SettingsScreen(
                     }
                 }
                 item {
+                    val logs = remember(debugRefreshTick) {
+                        val base = CrashGuard.getLogs().toMutableList()
+                        CrashGuard.lastError?.let { base.add(0, "[LAST CRASH]\n$it") }
+                        base
+                    }
                     NuvioSettingsSection(title = "RECENT LOGS") {
                         NuvioSettingsGroup {
                             if (logs.isEmpty()) {

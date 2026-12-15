@@ -627,8 +627,6 @@ class MainViewModel(
             episodeTitle = progress.episodeTitle,
             startPositionMs = progress.positionMs
         )
-        _lastUsedStreamUrl.value = stream.url
-        _lastUsedStreamAddon.value = stream.addonName
         _activePlayback.value = session
         loadSkipSegmentsForSession(session)
     }

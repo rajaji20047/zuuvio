@@ -206,7 +206,7 @@ fun StreamsScreen(
     fun launchStream(stream: StreamSource, positionMs: Long = 0L) {
         if (useExternalPlayer) {
             val played = ExternalPlayer.open(
-                context = context,
+                c = context,
                 url = stream.url,
                 title = item?.title ?: stream.title,
                 headers = stream.headers,
@@ -721,7 +721,7 @@ fun StreamsScreen(
                         },
                         onOpenExternal = {
                             ExternalPlayer.open(
-                                context = context,
+                                c = context,
                                 url = stream.url,
                                 title = item?.title ?: stream.title,
                                 headers = stream.headers,
