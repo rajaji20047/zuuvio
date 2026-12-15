@@ -1,17 +1,10 @@
 package com.lagradost.cloudstream3.plugins
 
+import java.util.concurrent.ConcurrentHashMap
+
 /**
  * Clean-room stand-ins for CloudStream's app-module `PluginManager` + `PluginData`.
- *
- * The bundled CloudStream *library* ships `BasePlugin`/`Plugin` but NOT the
- * app-module `PluginManager`. Plugins like StremioX call
- * `PluginManager.getPluginsOnline()` / `unloadPlugin()` inside their `reload()`
- * to register saved sub-providers (e.g. an added Stremio addon as its own
- * source). Without these classes `reload()` throws `NoClassDefFoundError`, is
- * swallowed, and the addon never registers — so it can't be searched or played.
- *
- * We report NO online plugins (so a reload takes the "register this addon" path
- * rather than trying to unload an existing one) and make unload a no-op.
+ * Tracks loaded `.cs3` plugins so plugins inspecting `currentlyLoading` or `getPluginsOnline` link cleanly.
  */
 data class PluginData(
     val internalName: String,
@@ -22,9 +15,32 @@ data class PluginData(
 )
 
 object PluginManager {
-    fun getPluginsOnline(): Array<PluginData> = emptyArray()
+    @Volatile
+    var currentlyLoading: String? = null
 
-    fun getPluginsLocal(): Array<PluginData> = emptyArray()
+    private val registered = ConcurrentHashMap<String, Pair<PluginData, BasePlugin>>()
 
-    fun unloadPlugin(absolutePath: String) {}
+    fun register(data: PluginData, plugin: BasePlugin) {
+        val key = data.filePath.ifBlank { data.internalName }
+        registered[key] = data to plugin
+    }
+
+    fun unregister(absolutePath: String) {
+        registered.remove(absolutePath)
+    }
+
+    fun clear() {
+        currentlyLoading = null
+        registered.clear()
+    }
+
+    fun getPluginsOnline(): Array<PluginData> =
+        registered.values.map { it.first }.filter { it.isOnline }.toTypedArray()
+
+    fun getPluginsLocal(): Array<PluginData> =
+        registered.values.map { it.first }.filter { !it.isOnline }.toTypedArray()
+
+    fun unloadPlugin(absolutePath: String) {
+        registered.remove(absolutePath)
+    }
 }
