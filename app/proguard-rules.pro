@@ -38,6 +38,10 @@
 # CloudStream .cs3 plugins use PathClassLoader at runtime and link against these APIs + stdlib/coroutines
 -keep class com.lagradost.** { *; }
 -keep interface com.lagradost.** { *; }
+-keepclassmembers class * extends com.lagradost.cloudstream3.plugins.Plugin { *; }
+-keepclassmembers class * extends com.lagradost.cloudstream3.plugins.BasePlugin { *; }
+-keep class androidx.appcompat.** { *; }
+-keep class com.google.android.material.** { *; }
 -keep class com.zuuvio.app.cs.** { *; }
 -keep interface com.zuuvio.app.cs.** { *; }
 -keep,allowoptimization class kotlin.** { public protected *; }

@@ -4,10 +4,10 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -131,7 +131,7 @@ private sealed class AppRoute(val route: String, val label: String, val icon: Im
     data object Profiles : AppRoute("profiles", "Profiles")
 }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
     companion object {
         @Volatile
         var current: WeakReference<Activity>? = null
@@ -160,6 +160,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        current = WeakReference(this)
+        com.lagradost.cloudstream3.CommonActivity.setActivityInstance(this)
         CrashGuard.install(applicationContext)
         CrashGuard.activity = WeakReference(this)
         ZuuvioLayout.init(this, intent)
@@ -227,6 +229,7 @@ private fun NuvioAppRoot(vm: MainViewModel) {
     val csRepos by vm.csRepos.collectAsState()
     val csPluginsByRepo by vm.csPluginsByRepo.collectAsState()
     val installedCsIds by vm.installedCsIds.collectAsState()
+    val csLoadedVersion by vm.csLoadedVersion.collectAsState()
     val nuvioRepos by vm.nuvioRepos.collectAsState()
     val nuvioScrapersByRepo by vm.nuvioScrapersByRepo.collectAsState()
     val installedNuvioIds by vm.installedNuvioIds.collectAsState()
@@ -513,6 +516,7 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                         csPluginsByRepo = csPluginsByRepo,
                         installedCsIds = installedCsIds,
                         disabledCsPluginIds = settings.disabledCsPluginIds,
+                        csLoadedVersion = csLoadedVersion,
                         nuvioRepos = nuvioRepos,
                         nuvioScrapersByRepo = nuvioScrapersByRepo,
                         installedNuvioIds = installedNuvioIds,

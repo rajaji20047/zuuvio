@@ -6,46 +6,56 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Outer rounded play shield centered at (54,54) inside 66x66 safe zone -->
-    <path android:pathData="M34.0,35.3 C34.0,29.8 40.0,26.4 44.8,29.1 L77.6,47.8 C82.4,50.5 82.4,57.5 77.6,60.2 L44.8,78.9 C40.0,81.6 34.0,78.2 34.0,72.7 Z">
+    <!-- Diagonal Z bridge ribbon -->
+    <path android:pathData="M62.5,32.5 L75.5,32.5 L45.5,75.5 L32.5,75.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="44"
+                android:endY="76"
+                android:startX="68"
+                android:startY="32"
+                android:type="linear">
+                <item android:color="#FF38BDF8" android:offset="0" />
+                <item android:color="#FF6366F1" android:offset="0.5" />
+                <item android:color="#FFEC4899" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Top Z horizontal bar -->
+    <path android:pathData="M36.5,31 L73.5,31 C76.0,31 77.2,34.0 75.5,35.8 L69.0,42 L36.5,42 A5.5,5.5 0 0,1 36.5,31 Z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:endX="76"
-                android:endY="77.8"
-                android:startX="35"
-                android:startY="30.8"
+                android:endY="36"
+                android:startX="31"
+                android:startY="36"
                 android:type="linear">
-                <item android:color="#FF29D4FF" android:offset="0" />
-                <item android:color="#FF4C6FFF" android:offset="0.45" />
-                <item android:color="#FFB84DFF" android:offset="1" />
+                <item android:color="#FF00F5D4" android:offset="0" />
+                <item android:color="#FF38BDF8" android:offset="0.55" />
+                <item android:color="#FF6366F1" android:offset="1" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- Upper cyan wave sheen -->
-    <path
-        android:fillAlpha="0.60"
-        android:pathData="M38.8,30.6 C41.1,28.9 43.9,28.7 46.4,30.1 L76.6,47.2 C78.6,48.4 79.8,50.2 80.1,52.2 C70.5,50.1 57.5,43.6 38.8,30.6 Z">
+    <!-- Bottom Z horizontal bar -->
+    <path android:pathData="M39.0,66 L71.5,66 A5.5,5.5 0 0,1 71.5,77 L34.5,77 C32.0,77 30.8,74.0 32.5,72.2 Z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:endX="80"
-                android:endY="52.2"
-                android:startX="40"
-                android:startY="29.3"
+                android:endX="77"
+                android:endY="72"
+                android:startX="31"
+                android:startY="72"
                 android:type="linear">
-                <item android:color="#FF6CF0FF" android:offset="0" />
-                <item android:color="#FF22C3FF" android:offset="1" />
+                <item android:color="#FFF43F5E" android:offset="0" />
+                <item android:color="#FFA855F7" android:offset="0.55" />
+                <item android:color="#FF6366F1" android:offset="1" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- Dark inner rounded triangle cutout -->
-    <path
-        android:fillColor="#FF0A0A11"
-        android:pathData="M45.0,44.8 C45.0,42.0 48.0,40.2 50.5,41.6 L67.0,51.0 C69.5,52.4 69.5,56.0 67.0,57.4 L50.5,66.8 C48.0,68.2 45.0,66.4 45.0,63.6 Z" />
-
-    <!-- Bright white play glyph -->
+    <!-- Signature Zuuvio Play prism nestled in the right bay -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M50.7,49.2 C50.7,48.1 51.9,47.4 52.9,48.0 L61.5,52.9 C62.5,53.5 62.5,54.9 61.5,55.5 L52.9,60.4 C51.9,61.0 50.7,60.3 50.7,59.2 Z" />
+        android:pathData="M62.5,48.2 C62.5,46.8 64.1,45.9 65.3,46.7 L75.2,52.5 C76.4,53.2 76.4,54.8 75.2,55.5 L65.3,61.3 C64.1,62.1 62.5,61.2 62.5,59.8 Z" />
 </vector>

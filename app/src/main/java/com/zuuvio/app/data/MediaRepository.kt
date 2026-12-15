@@ -73,6 +73,11 @@ class MediaRepository(
         val archiveJob = async {
             if (settings.showArchiveFreeFilms && !applyKidsFilter) Archive.films() else emptyList()
         }
+        val csCatalogJob = async {
+            runCatching {
+                CsResolver.homeCatalogs(csHost, settings.disabledCsPluginIds, settings.includeAdultContent)
+            }.getOrDefault(emptyList())
+        }
 
         val mTrending = enrichCachedRatings(filterItems(tmdbTrendingMovies.await(), applyKidsFilter))
         val sTrending = enrichCachedRatings(filterItems(tmdbTrendingSeries.await(), applyKidsFilter))
@@ -87,7 +92,7 @@ class MediaRepository(
             .flatMap { addon ->
                 addon.manifest.catalogs
                     .filterNot { it.type.equals("anime", ignoreCase = true) }
-                    .take(3)
+                    .take(12)
                     .map { catalog ->
                         async {
                             val items = enrichCachedRatings(
@@ -105,6 +110,10 @@ class MediaRepository(
             }
 
         rows += enabledCatalogJobs.awaitAll().filterNotNull()
+        rows += csCatalogJob.await().mapNotNull { row ->
+            val filtered = filterItems(row.items, applyKidsFilter)
+            if (filtered.isEmpty()) null else row.copy(items = filtered)
+        }
 
         val archiveFilms = archiveJob.await()
         if (archiveFilms.isNotEmpty()) {
@@ -144,16 +153,19 @@ class MediaRepository(
             .flatMap { addon ->
                 addon.manifest.catalogs
                     .filterNot { it.type.equals("anime", ignoreCase = true) }
-                    .take(2)
+                    .take(5)
                     .map { cat ->
                         async { addonClient.fetchCatalog(addon, cat.type, cat.id, searchQuery = query) }
                     }
             }
+        val csJob = async {
+            runCatching { CsResolver.searchCatalog(csHost, query, settings.disabledCsPluginIds) }.getOrDefault(emptyList())
+        }
         val archiveJob = async {
             if (settings.showArchiveFreeFilms && !applyKidsFilter) Archive.films(query) else emptyList()
         }
 
-        val combined = tmdbJob.await() + addonJobs.awaitAll().flatten() + archiveJob.await()
+        val combined = tmdbJob.await() + addonJobs.awaitAll().flatten() + csJob.await() + archiveJob.await()
         enrichCachedRatings(filterItems(combined.distinctBy { it.id }, applyKidsFilter))
     }
 
@@ -172,7 +184,38 @@ class MediaRepository(
         val key = effectiveTmdbKey(settings)
         var resolved: MediaDetail? = null
 
-        if (item.tmdbId != null) {
+        if (item.id.startsWith("cs:")) {
+            val csDetail = CsResolver.loadDetail(csHost, item.id, item)
+            val baseItem = csDetail?.item ?: item
+            val matchedTmdb = if (key.isNotBlank()) findBestTmdbMatch(key, baseItem) else null
+            val tmdbDetail = if (matchedTmdb?.tmdbId != null) {
+                tmdbClient.fetchDetail(key, matchedTmdb.tmdbId, baseItem.type)
+            } else null
+
+            resolved = if (csDetail != null || tmdbDetail != null) {
+                val mergedItem = baseItem.copy(
+                    posterUrl = baseItem.posterUrl ?: tmdbDetail?.item?.posterUrl,
+                    backdropUrl = baseItem.backdropUrl ?: tmdbDetail?.item?.backdropUrl ?: baseItem.posterUrl,
+                    overview = baseItem.overview.ifBlank { tmdbDetail?.item?.overview.orEmpty() },
+                    year = baseItem.year ?: tmdbDetail?.item?.year,
+                    rating = baseItem.rating ?: tmdbDetail?.item?.rating,
+                    genres = baseItem.genres.ifEmpty { tmdbDetail?.item?.genres.orEmpty() },
+                    imdbId = baseItem.imdbId ?: tmdbDetail?.item?.imdbId,
+                    tmdbId = baseItem.tmdbId ?: tmdbDetail?.item?.tmdbId ?: matchedTmdb?.tmdbId
+                )
+                MediaDetail(
+                    item = mergedItem,
+                    runtimeMinutes = csDetail?.runtimeMinutes ?: tmdbDetail?.runtimeMinutes,
+                    status = csDetail?.status ?: tmdbDetail?.status,
+                    trailerUrl = csDetail?.trailerUrl ?: tmdbDetail?.trailerUrl,
+                    cast = csDetail?.cast?.takeIf { it.isNotEmpty() } ?: tmdbDetail?.cast.orEmpty(),
+                    episodesBySeason = csDetail?.episodesBySeason?.takeIf { it.isNotEmpty() }
+                        ?: tmdbDetail?.episodesBySeason.orEmpty()
+                )
+            } else null
+        }
+
+        if (resolved == null && item.tmdbId != null) {
             resolved = tmdbClient.fetchDetail(key, item.tmdbId, item.type)
         }
 
@@ -189,7 +232,7 @@ class MediaRepository(
             }
         }
 
-        if (resolved == null) {
+        if (resolved == null && !item.id.startsWith("cs:")) {
             val metaAddons = addons.filter { it.enabled && it.manifest.supportsResource("meta") }
             for (addon in metaAddons) {
                 val detail = addonClient.fetchMeta(addon, item.type.stremioType, lookupId)
@@ -205,12 +248,60 @@ class MediaRepository(
             }
         }
 
+        // Fallback TMDB title/year match so custom-ID Stremio catalog items get imdbId/tmdbId for ALL addons & CS3
+        if ((resolved?.item?.imdbId == null && resolved?.item?.tmdbId == null) && !item.id.startsWith("cs:") && settings.tmdbAutoEnrich && key.isNotBlank()) {
+            val baseItem = resolved?.item ?: item
+            val matched = findBestTmdbMatch(key, baseItem)
+            val tmdbDetail = matched?.tmdbId?.let { tmdbClient.fetchDetail(key, it, baseItem.type) }
+            if (tmdbDetail != null) {
+                resolved = (resolved ?: MediaDetail(item = baseItem)).copy(
+                    item = baseItem.copy(
+                        posterUrl = baseItem.posterUrl ?: tmdbDetail.item.posterUrl,
+                        backdropUrl = baseItem.backdropUrl ?: tmdbDetail.item.backdropUrl,
+                        overview = baseItem.overview.ifBlank { tmdbDetail.item.overview },
+                        year = baseItem.year ?: tmdbDetail.item.year,
+                        rating = baseItem.rating ?: tmdbDetail.item.rating,
+                        genres = baseItem.genres.ifEmpty { tmdbDetail.item.genres },
+                        imdbId = baseItem.imdbId ?: tmdbDetail.item.imdbId,
+                        tmdbId = baseItem.tmdbId ?: tmdbDetail.item.tmdbId
+                    ),
+                    runtimeMinutes = resolved?.runtimeMinutes ?: tmdbDetail.runtimeMinutes,
+                    trailerUrl = resolved?.trailerUrl ?: tmdbDetail.trailerUrl,
+                    cast = resolved?.cast?.takeIf { it.isNotEmpty() } ?: tmdbDetail.cast,
+                    episodesBySeason = resolved?.episodesBySeason?.takeIf { it.isNotEmpty() } ?: tmdbDetail.episodesBySeason
+                )
+            }
+        }
+
         val finalDetail = resolved ?: MediaDetail(item = item)
         val liveRating = ImdbRatings.rating(finalDetail.item, key)
         if (liveRating != null && (finalDetail.item.rating ?: 0.0) <= 0.0) {
             finalDetail.copy(item = finalDetail.item.copy(rating = liveRating))
         } else {
             finalDetail
+        }
+    }
+
+    private suspend fun findBestTmdbMatch(apiKey: String, item: MediaItem): MediaItem? {
+        val cleanTitle = item.title.replace(Regex("\\(\\d{4}\\)"), "").trim()
+        val hits = tmdbClient.search(apiKey, cleanTitle)
+        if (hits.isEmpty()) return null
+        val targetNorm = cleanTitle.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        val targetYear = item.year?.take(4)?.toIntOrNull()
+        return hits.maxByOrNull { hit ->
+            var s = 0
+            if (hit.type == item.type) s += 30
+            val hitNorm = hit.title.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+            if (hitNorm == targetNorm) s += 50
+            else if (hitNorm.contains(targetNorm) || targetNorm.contains(hitNorm)) s += 20
+            val hitYear = hit.year?.take(4)?.toIntOrNull()
+            if (targetYear != null && hitYear != null) {
+                if (targetYear == hitYear) s += 25 else if (kotlin.math.abs(targetYear - hitYear) <= 1) s += 10
+            }
+            s
+        }?.takeIf { candidate ->
+            val candNorm = candidate.title.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+            candNorm == targetNorm || candNorm.contains(targetNorm) || targetNorm.contains(candNorm)
         }
     }
 
@@ -222,13 +313,24 @@ class MediaRepository(
         episode: Int? = null,
         addons: List<InstalledAddon>,
         settings: AppSettings,
-        streamLang: StreamLang = StreamLang.of(settings.preferredStreamLangCode)
+        streamLang: StreamLang = StreamLang.of(settings.preferredStreamLangCode),
+        directEpisodeDataId: String? = null
     ): Pair<List<StreamSource>, List<SubtitleTrack>> = coroutineScope {
-        val cleanId = mediaId.substringBefore(":")
-        val streamId = if (type == MediaType.SERIES && season != null && episode != null) {
-            "$cleanId:$season:$episode"
-        } else {
-            mediaId
+        val baseStremioId = when {
+            !item.imdbId.isNullOrBlank() -> item.imdbId
+            item.tmdbId != null -> "tmdb:${item.tmdbId}"
+            mediaId.startsWith("cs:") || mediaId.startsWith("csep:") -> null
+            else -> mediaId.let { raw ->
+                val parts = raw.split(':')
+                if (parts.size >= 3 && parts.last().toIntOrNull() != null && parts[parts.lastIndex - 1].toIntOrNull() != null) {
+                    parts.dropLast(2).joinToString(":")
+                } else {
+                    raw
+                }
+            }
+        }
+        val streamId = baseStremioId?.let { base ->
+            if (type == MediaType.SERIES && season != null && episode != null) "$base:$season:$episode" else base
         }
 
         if (item.isFree || mediaId.startsWith("archive:")) {
@@ -250,6 +352,7 @@ class MediaRepository(
         val subtitleAddons = addons.filter { it.enabled && it.manifest.supportsResource("subtitles") }
 
         val stremioJob = async {
+            if (streamId.isNullOrBlank()) return@async emptyList()
             streamAddons.map { addon ->
                 async {
                     val t0 = SystemClock.elapsedRealtime()
@@ -267,18 +370,32 @@ class MediaRepository(
 
         val csJob = async {
             runCatching {
-                CsResolver.streams(csHost, csQuery, settings.disabledCsPluginIds).toList().flatten()
+                CsResolver.streams(
+                    host = csHost,
+                    q = csQuery,
+                    disabledPluginKeys = settings.disabledCsPluginIds,
+                    directMediaId = item.id.takeIf { it.startsWith("cs:") },
+                    directEpisodeDataId = directEpisodeDataId?.takeIf { it.startsWith("csep:") },
+                    directSourceData = item.sourceBase.takeIf { it.isNotBlank() && item.id.startsWith("cs:") }
+                ).toList().flatten()
             }.getOrDefault(emptyList())
         }
 
         val nuvioJob = async {
             runCatching {
-                NuvioResolver.streams(appContext, nuvioHost, effectiveKey, mediaId, item.tmdbId, csQuery)
-                    .toList().flatten()
+                NuvioResolver.streams(
+                    appContext,
+                    nuvioHost,
+                    effectiveKey,
+                    baseStremioId ?: mediaId,
+                    item.tmdbId,
+                    csQuery
+                ).toList().flatten()
             }.getOrDefault(emptyList())
         }
 
         val subtitleJob = async {
+            if (streamId.isNullOrBlank()) return@async emptyList()
             subtitleAddons.map { addon ->
                 async { addonClient.fetchSubtitles(addon, type.stremioType, streamId) }
             }.awaitAll().flatten()

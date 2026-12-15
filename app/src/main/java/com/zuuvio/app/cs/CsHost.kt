@@ -1,6 +1,8 @@
 package com.zuuvio.app.cs
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.MainAPI
@@ -10,11 +12,15 @@ import com.lagradost.cloudstream3.plugins.PluginData
 import com.lagradost.cloudstream3.plugins.PluginManager
 import com.lagradost.cloudstream3.utils.ExtractorApi
 import com.lagradost.cloudstream3.utils.extractorApis
+import com.zuuvio.app.MainActivity
 import com.zuuvio.app.data.reikai.CrashGuard
 import com.zuuvio.app.data.reikai.Http
 import com.zuuvio.app.model.CsPluginInfo
 import dalvik.system.PathClassLoader
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import okhttp3.Cache
 import org.json.JSONObject
@@ -35,6 +41,8 @@ class CsHost private constructor(private val app: Context) {
     private val loaded = Collections.synchronizedSet(HashSet<String>())
     private val pluginsByFile = ConcurrentHashMap<String, Plugin>()
     private val extractorsByFile = ConcurrentHashMap<String, List<ExtractorApi>>()
+    private val _loadedVersion = MutableStateFlow(0)
+    val loadedVersion: StateFlow<Int> = _loadedVersion.asStateFlow()
     private val pristineClient by lazy { com.lagradost.cloudstream3.app.baseClient }
 
     init {
@@ -77,13 +85,24 @@ class CsHost private constructor(private val app: Context) {
         return installed().firstOrNull { (it.internalName == rawName || it.internalName == safeId(rawName)) && it.repoTag == rTag }?.version
     }
 
+    private fun settingsInvoker(pluginInstance: Plugin): ((Context) -> Unit)? {
+        pluginInstance.openSettings?.let { return it }
+        val method = runCatching {
+            pluginInstance.javaClass.getMethod("openSettings", Context::class.java)
+        }.getOrNull() ?: return null
+        return { ctx ->
+            method.invoke(pluginInstance, ctx)
+        }
+    }
+
     fun hasSettings(plugin: CsPluginInfo, repoUrl: String): Boolean {
         val rawName = plugin.internalName.ifBlank { plugin.name }
         val rTag = tag(repoUrl)
         val match = installed().firstOrNull {
             (it.internalName == rawName || it.internalName == safeId(rawName)) && it.repoTag == rTag
         } ?: return false
-        return pluginsByFile[match.fileId]?.openSettings != null
+        val inst = pluginsByFile[match.fileId] ?: return false
+        return settingsInvoker(inst) != null
     }
 
     fun openPluginSettings(plugin: CsPluginInfo, repoUrl: String, uiContext: Context): Boolean {
@@ -92,13 +111,27 @@ class CsHost private constructor(private val app: Context) {
         val match = installed().firstOrNull {
             (it.internalName == rawName || it.internalName == safeId(rawName)) && it.repoTag == rTag
         } ?: return false
-        val openSettings = pluginsByFile[match.fileId]?.openSettings ?: return false
-        return runCatching {
-            openSettings.invoke(uiContext)
-            true
-        }.onFailure { err ->
-            CrashGuard.log("CS3", "openSettings failed for ${plugin.name}: ${err.message}")
-        }.getOrDefault(false)
+        val inst = pluginsByFile[match.fileId] ?: return false
+        val invoker = settingsInvoker(inst) ?: return false
+        val activityCtx = MainActivity.current?.get()
+            ?: com.lagradost.cloudstream3.CommonActivity.activity
+            ?: uiContext
+
+        val invokeBlock = {
+            runCatching {
+                invoker.invoke(activityCtx)
+            }.onFailure { err ->
+                val msg = err.cause?.message ?: err.message ?: err.javaClass.simpleName
+                CrashGuard.log("CS3", "openSettings failed for ${plugin.name}: $msg")
+                com.lagradost.cloudstream3.CommonActivity.showToast("Plugin settings error: $msg")
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            invokeBlock()
+        } else {
+            Handler(Looper.getMainLooper()).post { invokeBlock() }
+        }
+        return true
     }
 
     suspend fun install(plugin: CsPluginInfo, repoUrl: String): Int = withContext(Dispatchers.IO) {
@@ -165,6 +198,7 @@ class CsHost private constructor(private val app: Context) {
         loaded.remove(i.file.absolutePath)
         pluginsByFile.remove(i.fileId)
         runCatching { i.file.setWritable(true); i.file.delete() }
+        _loadedVersion.value = _loadedVersion.value + 1
     }
 
     @Volatile
@@ -182,6 +216,7 @@ class CsHost private constructor(private val app: Context) {
                     com.lagradost.cloudstream3.MainActivity.afterRepositoryLoadedEvent(true)
                 }
                 startupDone = true
+                _loadedVersion.value = _loadedVersion.value + 1
             }
         }
     }
@@ -236,7 +271,7 @@ class CsHost private constructor(private val app: Context) {
 
             if (rawInstance is BasePlugin) {
                 rawInstance.filename = fileId
-                if (rawInstance is Plugin && manifest.optBoolean("requiresResources")) {
+                if (rawInstance is Plugin && (manifest.optBoolean("requiresResources") || rawInstance.needsResources)) {
                     rawInstance.resources = runCatching { resourcesFor(file) }.getOrNull()
                 }
                 val providersBefore = synchronized(APIHolder.allProviders) { APIHolder.allProviders.toSet() }
@@ -254,6 +289,10 @@ class CsHost private constructor(private val app: Context) {
                     val err = runCatching {
                         if (rawInstance is Plugin) rawInstance.load(app) else rawInstance.load()
                     }.exceptionOrNull()
+
+                    if (rawInstance is Plugin && rawInstance.resources == null && rawInstance.needsResources) {
+                        rawInstance.resources = runCatching { resourcesFor(file) }.getOrNull()
+                    }
 
                     val newlyAddedProviders = synchronized(APIHolder.allProviders) {
                         APIHolder.allProviders.filter { it !in providersBefore || it.sourcePlugin == fileId }.distinct()
@@ -275,6 +314,7 @@ class CsHost private constructor(private val app: Context) {
                     }
                     loaded.add(file.absolutePath)
                     if (rawInstance is Plugin) pluginsByFile[fileId] = rawInstance
+                    _loadedVersion.value = _loadedVersion.value + 1
                     CrashGuard.log("CS3", "Loaded $internalName: ${newlyAddedProviders.size} providers, ${newlyAddedExtractors.size} extractors")
                     Result.success(Unit)
                 } finally {
@@ -287,6 +327,7 @@ class CsHost private constructor(private val app: Context) {
                     APIHolder.allProviders.add(rawInstance)
                 }
                 loaded.add(file.absolutePath)
+                _loadedVersion.value = _loadedVersion.value + 1
                 Result.success(Unit)
             } else {
                 Result.failure(ClassCastException("${rawInstance.javaClass.name} is not a CloudStream Plugin"))

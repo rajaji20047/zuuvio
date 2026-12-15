@@ -93,6 +93,7 @@ fun AddonsScreen(
     csPluginsByRepo: Map<String, List<CsPluginInfo>> = emptyMap(),
     installedCsIds: Set<String> = emptySet(),
     disabledCsPluginIds: Set<String> = emptySet(),
+    csLoadedVersion: Int = 0,
     nuvioRepos: List<InstalledNuvioRepo> = emptyList(),
     nuvioScrapersByRepo: Map<String, List<NuvioScraperInfo>> = emptyMap(),
     installedNuvioIds: Set<String> = emptySet(),
@@ -390,7 +391,9 @@ fun AddonsScreen(
                                                 val safeKey = rawKey.trim().replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "plugin" }
                                                 val isInstalled = "$rawKey@$rTag" in installedCsIds || "$safeKey@$rTag" in installedCsIds
                                                 val isEnabled = isInstalled && ("$safeKey@$rTag" !in disabledCsPluginIds && "$rawKey@$rTag" !in disabledCsPluginIds)
-                                                val hasSettings = isInstalled && hasCsPluginSettings(plugin, repo.url)
+                                                val hasSettings = remember(plugin.url, isInstalled, csLoadedVersion) {
+                                                    isInstalled && hasCsPluginSettings(plugin, repo.url)
+                                                }
 
                                                 Surface(
                                                     color = NuvioSurfaceElevated,

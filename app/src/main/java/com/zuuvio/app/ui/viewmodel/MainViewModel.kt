@@ -242,6 +242,8 @@ class MainViewModel(
     private val _installedCsIds = MutableStateFlow<Set<String>>(emptySet())
     val installedCsIds: StateFlow<Set<String>> = _installedCsIds.asStateFlow()
 
+    val csLoadedVersion: StateFlow<Int> = mediaRepo.csHost.loadedVersion
+
     private val _installedNuvioIds = MutableStateFlow<Set<String>>(emptySet())
     val installedNuvioIds: StateFlow<Set<String>> = _installedNuvioIds.asStateFlow()
 
@@ -397,6 +399,10 @@ class MainViewModel(
                 )
             }
             val currentAddons = prefsRepo.addonsFlow.first()
+            val episodeDataId = if (season != null && episode != null) {
+                _detailState.value.detail?.episodesBySeason?.get(season)
+                    ?.firstOrNull { it.number == episode }?.id
+            } else null
             val (streams, subs) = mediaRepo.fetchStreams(
                 item = item,
                 mediaId = mediaId,
@@ -405,7 +411,8 @@ class MainViewModel(
                 episode = episode,
                 addons = currentAddons,
                 settings = currentSettings,
-                streamLang = selectedLang
+                streamLang = selectedLang,
+                directEpisodeDataId = episodeDataId
             )
             _detailState.update {
                 it.copy(
@@ -532,7 +539,8 @@ class MainViewModel(
                 season = episode.season,
                 episode = episode.number,
                 addons = currentAddons,
-                settings = currentSettings
+                settings = currentSettings,
+                directEpisodeDataId = episode.id
             )
             val chosen = mediaRepo.resolveBestStream(streams) ?: streams.firstOrNull { !it.isExternal }
             if (chosen != null) {
@@ -1052,6 +1060,7 @@ class MainViewModel(
             mediaRepo.installCsPlugin(plugin, repoUrl)
                 .onSuccess { count ->
                     refreshInstalledPluginSets()
+                    refreshHome()
                     _addonMessage.value = "Installed ${plugin.name} ($count sources registered)"
                 }
                 .onFailure { err ->
@@ -1063,6 +1072,7 @@ class MainViewModel(
     fun uninstallCsPlugin(plugin: CsPluginInfo, repoUrl: String) {
         mediaRepo.uninstallCsPlugin(plugin, repoUrl)
         refreshInstalledPluginSets()
+        refreshHome()
         _addonMessage.value = "Uninstalled ${plugin.name}"
     }
 
@@ -1076,6 +1086,7 @@ class MainViewModel(
                 s.disabledCsPluginIds + key
             }
             prefsRepo.updateSettings(s.copy(disabledCsPluginIds = next))
+            refreshHome()
             val nowEnabled = key !in next
             _addonMessage.value = "${plugin.name} ${if (nowEnabled) "enabled" else "disabled"}"
         }

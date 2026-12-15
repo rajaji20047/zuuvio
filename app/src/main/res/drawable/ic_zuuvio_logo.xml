@@ -6,10 +6,10 @@
     android:viewportWidth="48"
     android:viewportHeight="48">
 
-    <!-- Deep obsidian squircle -->
+    <!-- Deep indigo-obsidian squircle -->
     <path
         android:pathData="M13,2 L35,2 A11,11 0 0,1 46,13 L46,35 A11,11 0 0,1 35,46 L13,46 A11,11 0 0,1 2,35 L2,13 A11,11 0 0,1 13,2 Z"
-        android:strokeAlpha="0.16"
+        android:strokeAlpha="0.18"
         android:strokeColor="#FFFFFFFF"
         android:strokeWidth="0.9">
         <aapt:attr name="android:fillColor">
@@ -19,52 +19,62 @@
                 android:startX="2"
                 android:startY="2"
                 android:type="linear">
-                <item android:color="#FF0E0E17" android:offset="0" />
-                <item android:color="#FF06060B" android:offset="1" />
+                <item android:color="#FF12142B" android:offset="0" />
+                <item android:color="#FF080912" android:offset="1" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- Outer rounded play shield centered at y=24 -->
-    <path android:pathData="M13.5,13.4 C13.5,10.3 16.9,8.4 19.6,9.9 L38.2,20.5 C40.9,22.0 40.9,26.0 38.2,27.5 L19.6,38.1 C16.9,39.6 13.5,37.7 13.5,34.6 Z">
+    <!-- Diagonal Z bridge ribbon -->
+    <path android:pathData="M28.8,12.0 L36.0,12.0 L19.2,36.0 L12.0,36.0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="18"
+                android:endY="36"
+                android:startX="32"
+                android:startY="12"
+                android:type="linear">
+                <item android:color="#FF38BDF8" android:offset="0" />
+                <item android:color="#FF6366F1" android:offset="0.5" />
+                <item android:color="#FFEC4899" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Top Z horizontal bar -->
+    <path android:pathData="M14.2,11.1 L34.9,11.1 C36.3,11.1 37.0,12.8 36.0,13.8 L32.4,17.3 L14.2,17.3 A3.1,3.1 0 0,1 14.2,11.1 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="36"
+                android:endY="14"
+                android:startX="11"
+                android:startY="14"
+                android:type="linear">
+                <item android:color="#FF00F5D4" android:offset="0" />
+                <item android:color="#FF38BDF8" android:offset="0.55" />
+                <item android:color="#FF6366F1" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Bottom Z horizontal bar -->
+    <path android:pathData="M15.6,30.7 L33.8,30.7 A3.1,3.1 0 0,1 33.8,36.9 L13.1,36.9 C11.7,36.9 11.0,35.2 12.0,34.2 Z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:endX="37"
-                android:endY="37.6"
-                android:startX="14"
-                android:startY="11.6"
+                android:endY="34"
+                android:startX="11"
+                android:startY="34"
                 android:type="linear">
-                <item android:color="#FF29D4FF" android:offset="0" />
-                <item android:color="#FF4C6FFF" android:offset="0.45" />
-                <item android:color="#FFB84DFF" android:offset="1" />
+                <item android:color="#FFF43F5E" android:offset="0" />
+                <item android:color="#FFA855F7" android:offset="0.55" />
+                <item android:color="#FF6366F1" android:offset="1" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- Top-right cyan highlight ribbon inside outer play triangle -->
-    <path
-        android:fillAlpha="0.62"
-        android:pathData="M16.2,10.8 C17.5,9.8 19.1,9.7 20.5,10.5 L37.6,20.2 C38.8,20.9 39.4,21.9 39.6,23.0 C34.2,21.8 26.8,18.1 16.2,10.8 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:endX="39.5"
-                android:endY="23.0"
-                android:startX="17"
-                android:startY="10.1"
-                android:type="linear">
-                <item android:color="#FF5CEBFF" android:offset="0" />
-                <item android:color="#FF22C3FF" android:offset="1" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- Recessed dark inner triangle -->
-    <path
-        android:fillColor="#FF0A0A11"
-        android:pathData="M19.8,18.8 C19.8,17.2 21.5,16.2 22.9,17.0 L32.2,22.3 C33.6,23.1 33.6,25.1 32.2,25.9 L22.9,31.2 C21.5,32.0 19.8,31.0 19.8,29.4 Z" />
-
-    <!-- Crisp white inner play glyph -->
+    <!-- Signature Zuuvio Play prism -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M23.0,21.3 C23.0,20.7 23.7,20.3 24.3,20.6 L29.1,23.4 C29.7,23.7 29.7,24.5 29.1,24.8 L24.3,27.6 C23.7,27.9 23.0,27.5 23.0,26.9 Z" />
+        android:pathData="M28.8,20.8 C28.8,20.0 29.7,19.5 30.3,19.9 L35.9,23.2 C36.6,23.6 36.6,24.4 35.9,24.8 L30.3,28.1 C29.7,28.5 28.8,28.0 28.8,27.2 Z" />
 </vector>
