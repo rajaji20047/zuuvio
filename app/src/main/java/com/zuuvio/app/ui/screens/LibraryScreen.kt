@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -146,7 +147,9 @@ fun LibraryScreen(
                 ) {
                     Text(
                         text = tabs[idx],
-                        color = if (sel) Color.White else NuvioTextSecondary,
+                        color = if (sel) {
+                            if (accent.luminance() > 0.55f) Color.Black else Color.White
+                        } else NuvioTextSecondary,
                         fontSize = 13.sp,
                         fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold,
                         maxLines = 1,
@@ -317,7 +320,8 @@ fun LibraryScreen(
                                             text = "${entry.subtitle} • ${status?.statusLabel ?: "Checking..."}".trim(),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = if (isReady) NuvioSecondary else NuvioTextSecondary,
-                                            maxLines = 1
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         if (status?.statusCode == DownloadManager.STATUS_RUNNING) {
                                             LinearProgressIndicator(

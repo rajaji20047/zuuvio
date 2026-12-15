@@ -6,54 +6,46 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Bottom ribbon inside adaptive safe zone -->
-    <path android:pathData="M36.5,66.5 L71.5,66.5 A4.25,4.25 0 0,1 75.75,70.75 A4.25,4.25 0 0,1 71.5,75 L36.5,75 A4.25,4.25 0 0,1 32.25,70.75 A4.25,4.25 0 0,1 36.5,66.5 Z">
+    <!-- Outer rounded play shield centered at (54,54) inside 66x66 safe zone -->
+    <path android:pathData="M34.0,35.3 C34.0,29.8 40.0,26.4 44.8,29.1 L77.6,47.8 C82.4,50.5 82.4,57.5 77.6,60.2 L44.8,78.9 C40.0,81.6 34.0,78.2 34.0,72.7 Z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:endX="76"
-                android:endY="75"
-                android:startX="32"
-                android:startY="66.5"
+                android:endY="77.8"
+                android:startX="35"
+                android:startY="30.8"
                 android:type="linear">
-                <item android:color="#FF38BDF8" android:offset="0" />
-                <item android:color="#FF818CF8" android:offset="1" />
+                <item android:color="#FF29D4FF" android:offset="0" />
+                <item android:color="#FF4C6FFF" android:offset="0.45" />
+                <item android:color="#FFB84DFF" android:offset="1" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- Top ribbon -->
-    <path android:pathData="M36.5,33 L71.5,33 A4.25,4.25 0 0,1 75.75,37.25 A4.25,4.25 0 0,1 71.5,41.5 L36.5,41.5 A4.25,4.25 0 0,1 32.25,37.25 A4.25,4.25 0 0,1 36.5,33 Z">
+    <!-- Upper cyan wave sheen -->
+    <path
+        android:fillAlpha="0.60"
+        android:pathData="M38.8,30.6 C41.1,28.9 43.9,28.7 46.4,30.1 L76.6,47.2 C78.6,48.4 79.8,50.2 80.1,52.2 C70.5,50.1 57.5,43.6 38.8,30.6 Z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:endX="76"
-                android:endY="41.5"
-                android:startX="32"
-                android:startY="33"
+                android:endX="80"
+                android:endY="52.2"
+                android:startX="40"
+                android:startY="29.3"
                 android:type="linear">
-                <item android:color="#FFA78BFA" android:offset="0" />
-                <item android:color="#FF7C3AED" android:offset="1" />
+                <item android:color="#FF6CF0FF" android:offset="0" />
+                <item android:color="#FF22C3FF" android:offset="1" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- Sweeping folded diagonal ribbon -->
-    <path android:pathData="M67.2,34.2 C69.8,31.8 74.1,32.8 75.2,36.1 C75.9,38.2 75.2,40.4 73.5,41.9 L40.8,73.8 C38.2,76.2 33.9,75.2 32.8,71.9 C32.1,69.8 32.8,67.6 34.5,66.1 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:endX="33"
-                android:endY="75"
-                android:startX="75"
-                android:startY="33"
-                android:type="linear">
-                <item android:color="#FF7C4DFF" android:offset="0" />
-                <item android:color="#FF3B82F6" android:offset="0.52" />
-                <item android:color="#FF00E5FF" android:offset="1" />
-            </gradient>
-        </aapt:attr>
-    </path>
+    <!-- Dark inner rounded triangle cutout -->
+    <path
+        android:fillColor="#FF0A0A11"
+        android:pathData="M45.0,44.8 C45.0,42.0 48.0,40.2 50.5,41.6 L67.0,51.0 C69.5,52.4 69.5,56.0 67.0,57.4 L50.5,66.8 C48.0,68.2 45.0,66.4 45.0,63.6 Z" />
 
-    <!-- Play triangle accent -->
+    <!-- Bright white play glyph -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M66.2,49 L76,54.3 L66.2,59.6 Z" />
+        android:pathData="M50.7,49.2 C50.7,48.1 51.9,47.4 52.9,48.0 L61.5,52.9 C62.5,53.5 62.5,54.9 61.5,55.5 L52.9,60.4 C51.9,61.0 50.7,60.3 50.7,59.2 Z" />
 </vector>

@@ -190,6 +190,12 @@ class MainViewModel(
     private val _activePlayback = MutableStateFlow<PlaybackSession?>(null)
     val activePlayback: StateFlow<PlaybackSession?> = _activePlayback.asStateFlow()
 
+    private val _lastUsedStreamUrl = MutableStateFlow<String?>(null)
+    val lastUsedStreamUrl: StateFlow<String?> = _lastUsedStreamUrl.asStateFlow()
+
+    private val _lastUsedStreamAddon = MutableStateFlow<String?>(null)
+    val lastUsedStreamAddon: StateFlow<String?> = _lastUsedStreamAddon.asStateFlow()
+
     private val _addonMessage = MutableStateFlow<String?>(null)
     val addonMessage: StateFlow<String?> = _addonMessage.asStateFlow()
 
@@ -336,6 +342,21 @@ class MainViewModel(
         )
     }
 
+    fun refreshCurrentStreams() {
+        val state = _detailState.value
+        val s = state.streamTargetSeason
+        val e = state.streamTargetEpisode
+        if (s != null && e != null) {
+            fetchStreamsForEpisode(
+                season = s,
+                episodeNumber = e,
+                episodeTitle = state.streamTargetEpisodeTitle.orEmpty()
+            )
+        } else {
+            fetchStreamsForMovie()
+        }
+    }
+
     private fun fetchStreamsInternal(
         item: MediaItem,
         mediaId: String,
@@ -426,6 +447,8 @@ class MainViewModel(
             episodeTitle = state.streamTargetEpisodeTitle,
             startPositionMs = startPositionMs
         )
+        _lastUsedStreamUrl.value = stream.url
+        _lastUsedStreamAddon.value = stream.addonName
         _activePlayback.value = session
         loadSkipSegmentsForSession(session)
     }
@@ -437,6 +460,8 @@ class MainViewModel(
         } else {
             stream.addonName
         }
+        _lastUsedStreamUrl.value = stream.url
+        _lastUsedStreamAddon.value = stream.addonName
         _activePlayback.value = current.copy(
             subtitleLabel = subtitleLabel,
             streamUrl = stream.url,
@@ -602,6 +627,8 @@ class MainViewModel(
             episodeTitle = progress.episodeTitle,
             startPositionMs = progress.positionMs
         )
+        _lastUsedStreamUrl.value = stream.url
+        _lastUsedStreamAddon.value = stream.addonName
         _activePlayback.value = session
         loadSkipSegmentsForSession(session)
     }
@@ -844,7 +871,63 @@ class MainViewModel(
     fun clearImageCache(context: Context) {
         context.imageLoader.memoryCache?.clear()
         context.imageLoader.diskCache?.clear()
+        CrashGuard.log("Cache", "Cleared image memory & disk cache")
         showSettingsBanner("Image cache cleared")
+    }
+
+    fun clearContinueWatchingCache() {
+        viewModelScope.launch {
+            val profileId = prefsRepo.activeProfileIdFlow.first()
+            prefsRepo.clearWatchHistory(profileId)
+            CrashGuard.log("Cache", "Cleared Continue Watching cache for $profileId")
+            showSettingsBanner("Cache cleared")
+        }
+    }
+
+    @OptIn(ExperimentalCoilApi::class)
+    fun clearMetadataCache(context: Context) {
+        viewModelScope.launch {
+            context.imageLoader.memoryCache?.clear()
+            context.imageLoader.diskCache?.clear()
+            refreshHome()
+            CrashGuard.log("Cache", "Cleared metadata cache and refreshed home catalogs")
+            showSettingsBanner("Cache cleared. Refreshing in the background")
+        }
+    }
+
+    fun sendTestNotification(context: Context) {
+        val currentSettings = settings.value
+        if (!currentSettings.episodeReleaseAlertsEnabled) {
+            showSettingsBanner("Notifications are currently disabled")
+            return
+        }
+        val firstWatchlistTitle = activeLibrary.value.watchlist.firstOrNull()?.title
+            ?: heroItems.value.firstOrNull()?.title
+            ?: "Saved Show"
+        runCatching {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            val channelId = "zuuvio_releases"
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                val ch = android.app.NotificationChannel(
+                    channelId,
+                    "Episode Release Alerts",
+                    android.app.NotificationManager.IMPORTANCE_DEFAULT
+                )
+                nm.createNotificationChannel(ch)
+            }
+            val notif = android.app.Notification.Builder(context, channelId)
+                .setSmallIcon(com.zuuvio.app.R.drawable.ic_zuuvio_logo)
+                .setContentTitle("New Episode Available")
+                .setContentText("New episode of $firstWatchlistTitle is ready to watch")
+                .setAutoCancel(true)
+                .build()
+            nm.notify(1042, notif)
+            CrashGuard.log("Notifications", "Sent test notification for $firstWatchlistTitle")
+            showSettingsBanner("Test notification sent for $firstWatchlistTitle")
+        }.onFailure { err ->
+            CrashGuard.log("Notifications", "Notification failed: ${err.message}")
+            showSettingsBanner("Enable system notification permission to receive alerts")
+        }
     }
 
     fun exportBackup() {

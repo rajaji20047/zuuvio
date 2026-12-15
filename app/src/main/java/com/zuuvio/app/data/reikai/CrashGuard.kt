@@ -23,6 +23,23 @@ object CrashGuard {
     @Volatile private var dying = false
     private var appCtx: Context? = null
     private val recent = ArrayDeque<Long>()
+    private val logBuffer = ArrayDeque<String>()
+
+    @Synchronized
+    fun log(category: String, message: String) {
+        val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+        if (logBuffer.size >= 250) logBuffer.removeFirst()
+        logBuffer.addLast("[$time] [$category] $message")
+    }
+
+    @Synchronized
+    fun getLogs(): List<String> = logBuffer.toList().asReversed()
+
+    @Synchronized
+    fun clearLogs() {
+        logBuffer.clear()
+        clearLastError()
+    }
 
     @Volatile var activity: WeakReference<Activity>? = null
 
@@ -83,6 +100,7 @@ object CrashGuard {
 
     private fun record(e: Throwable, where: String) {
         Log.e(TAG, "Recovered from an error ($where)", e)
+        log("ERROR/$where", "${e::class.java.simpleName}: ${e.message ?: "Unknown"}")
         save(e)
     }
 

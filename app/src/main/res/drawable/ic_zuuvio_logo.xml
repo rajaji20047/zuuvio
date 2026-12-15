@@ -6,7 +6,7 @@
     android:viewportWidth="48"
     android:viewportHeight="48">
 
-    <!-- Dark obsidian squircle badge -->
+    <!-- Deep obsidian squircle -->
     <path
         android:pathData="M13,2 L35,2 A11,11 0 0,1 46,13 L46,35 A11,11 0 0,1 35,46 L13,46 A11,11 0 0,1 2,35 L2,13 A11,11 0 0,1 13,2 Z"
         android:strokeAlpha="0.16"
@@ -19,60 +19,52 @@
                 android:startX="2"
                 android:startY="2"
                 android:type="linear">
-                <item android:color="#FF0E0E18" android:offset="0" />
-                <item android:color="#FF07080E" android:offset="1" />
+                <item android:color="#FF0E0E17" android:offset="0" />
+                <item android:color="#FF06060B" android:offset="1" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- Bottom ribbon -->
-    <path android:pathData="M14,31.5 L34,31.5 A2.5,2.5 0 0,1 36.5,34 A2.5,2.5 0 0,1 34,36.5 L14,36.5 A2.5,2.5 0 0,1 11.5,34 A2.5,2.5 0 0,1 14,31.5 Z">
+    <!-- Outer rounded play shield centered at y=24 -->
+    <path android:pathData="M13.5,13.4 C13.5,10.3 16.9,8.4 19.6,9.9 L38.2,20.5 C40.9,22.0 40.9,26.0 38.2,27.5 L19.6,38.1 C16.9,39.6 13.5,37.7 13.5,34.6 Z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:endX="36.5"
-                android:endY="36.5"
-                android:startX="11.5"
-                android:startY="31.5"
+                android:endX="37"
+                android:endY="37.6"
+                android:startX="14"
+                android:startY="11.6"
                 android:type="linear">
-                <item android:color="#FF38BDF8" android:offset="0" />
-                <item android:color="#FF818CF8" android:offset="1" />
+                <item android:color="#FF29D4FF" android:offset="0" />
+                <item android:color="#FF4C6FFF" android:offset="0.45" />
+                <item android:color="#FFB84DFF" android:offset="1" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- Top ribbon -->
-    <path android:pathData="M14,11.5 L34,11.5 A2.5,2.5 0 0,1 36.5,14 A2.5,2.5 0 0,1 34,16.5 L14,16.5 A2.5,2.5 0 0,1 11.5,14 A2.5,2.5 0 0,1 14,11.5 Z">
+    <!-- Top-right cyan highlight ribbon inside outer play triangle -->
+    <path
+        android:fillAlpha="0.62"
+        android:pathData="M16.2,10.8 C17.5,9.8 19.1,9.7 20.5,10.5 L37.6,20.2 C38.8,20.9 39.4,21.9 39.6,23.0 C34.2,21.8 26.8,18.1 16.2,10.8 Z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:endX="36.5"
-                android:endY="16.5"
-                android:startX="11.5"
-                android:startY="11.5"
+                android:endX="39.5"
+                android:endY="23.0"
+                android:startX="17"
+                android:startY="10.1"
                 android:type="linear">
-                <item android:color="#FFA78BFA" android:offset="0" />
-                <item android:color="#FF7C3AED" android:offset="1" />
+                <item android:color="#FF5CEBFF" android:offset="0" />
+                <item android:color="#FF22C3FF" android:offset="1" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- Sweeping folded diagonal ribbon -->
-    <path android:pathData="M31.6,12.2 C33.1,10.8 35.6,11.4 36.3,13.3 C36.7,14.5 36.3,15.8 35.3,16.7 L16.4,35.8 C14.9,37.2 12.4,36.6 11.7,34.7 C11.3,33.5 11.7,32.2 12.7,31.3 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:endX="12"
-                android:endY="36"
-                android:startX="36"
-                android:startY="12"
-                android:type="linear">
-                <item android:color="#FF7C4DFF" android:offset="0" />
-                <item android:color="#FF3B82F6" android:offset="0.52" />
-                <item android:color="#FF00E5FF" android:offset="1" />
-            </gradient>
-        </aapt:attr>
-    </path>
+    <!-- Recessed dark inner triangle -->
+    <path
+        android:fillColor="#FF0A0A11"
+        android:pathData="M19.8,18.8 C19.8,17.2 21.5,16.2 22.9,17.0 L32.2,22.3 C33.6,23.1 33.6,25.1 32.2,25.9 L22.9,31.2 C21.5,32.0 19.8,31.0 19.8,29.4 Z" />
 
-    <!-- Clean play accent glyph -->
+    <!-- Crisp white inner play glyph -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M31.2,21.2 L37.2,24.4 L31.2,27.6 Z" />
+        android:pathData="M23.0,21.3 C23.0,20.7 23.7,20.3 24.3,20.6 L29.1,23.4 C29.7,23.7 29.7,24.5 29.1,24.8 L24.3,27.6 C23.7,27.9 23.0,27.5 23.0,26.9 Z" />
 </vector>

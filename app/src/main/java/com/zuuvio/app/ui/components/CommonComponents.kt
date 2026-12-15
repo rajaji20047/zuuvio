@@ -411,6 +411,7 @@ fun ReikaiGlassCircleIconButton(
 fun ReikaiSectionHeader(
     title: String,
     subtitle: String? = null,
+    showAccentBar: Boolean = true,
     onActionClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -426,22 +427,35 @@ fun ReikaiSectionHeader(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.weight(1f)
         ) {
-            Box(
-                modifier = Modifier
-                    .width(3.5.dp)
-                    .height(17.dp)
-                    .clip(CircleShape)
-                    .background(accent)
-            )
-            Spacer(Modifier.width(9.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = NuvioTextPrimary,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            if (showAccentBar) {
+                Box(
+                    modifier = Modifier
+                        .width(3.5.dp)
+                        .height(17.dp)
+                        .clip(CircleShape)
+                        .background(accent)
+                )
+                Spacer(Modifier.width(9.dp))
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = NuvioTextPrimary,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (showAccentBar) {
+                    Box(
+                        modifier = Modifier
+                            .width(28.dp)
+                            .height(2.5.dp)
+                            .clip(CircleShape)
+                            .background(accent.copy(alpha = 0.85f))
+                    )
+                }
+            }
         }
 
         if (subtitle != null && onActionClick != null) {
@@ -549,7 +563,7 @@ fun HeroSpotlightCarousel(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
-                        .padding(start = 20.dp, end = 20.dp, bottom = 48.dp),
+                        .padding(start = 20.dp, top = 84.dp, end = 20.dp, bottom = 52.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     // Metadata row: NEW/SOON pill + IMDb rating badge + MediaType • Year
@@ -781,6 +795,9 @@ fun MediaPosterRow(
     showTitleUnderPoster: Boolean = true,
     showNewSoonTags: Boolean = true,
     showRatingBadges: Boolean = true,
+    showCatalogAccent: Boolean = true,
+    posterWidthDp: Int = 122,
+    posterCornerRadiusDp: Int = 18,
     isLandscape: Boolean = false,
     onItemClick: (MediaItem) -> Unit,
     onItemLongClick: ((MediaItem) -> Unit)? = null,
@@ -791,6 +808,7 @@ fun MediaPosterRow(
         ReikaiSectionHeader(
             title = title,
             subtitle = if (onSeeAll != null) (subtitle ?: "See all") else null,
+            showAccentBar = showCatalogAccent,
             onActionClick = onSeeAll
         )
 
@@ -802,8 +820,9 @@ fun MediaPosterRow(
                 MediaPosterCard(
                     item = item,
                     isWatched = item.id in watchedIds,
-                    width = if (isLandscape) 196.dp else 122.dp,
+                    width = if (isLandscape) (posterWidthDp * 1.6f).dp else posterWidthDp.dp,
                     aspectRatio = if (isLandscape) 16f / 9f else 2f / 3f,
+                    cornerRadius = posterCornerRadiusDp.dp,
                     showTitleUnderPoster = showTitleUnderPoster,
                     showNewSoonTag = showNewSoonTags,
                     showRatingBadge = showRatingBadges,
@@ -822,6 +841,7 @@ fun MediaPosterCard(
     isWatched: Boolean = false,
     width: Dp = 122.dp,
     aspectRatio: Float = 2f / 3f,
+    cornerRadius: Dp = 18.dp,
     showTitleUnderPoster: Boolean = true,
     showNewSoonTag: Boolean = true,
     showRatingBadge: Boolean = true,
@@ -861,9 +881,9 @@ fun MediaPosterCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(aspectRatio)
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(cornerRadius))
                 .background(NuvioSurfaceElevated)
-                .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+                .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(cornerRadius))
         ) {
             ZuuvioAsyncImage(
                 url = if (aspectRatio > 1f) (item.backdropUrl ?: item.posterUrl) else item.posterUrl,

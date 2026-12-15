@@ -118,7 +118,7 @@ fun HomeScreen(
                     }
                 }
 
-                if (library.continueWatching.isNotEmpty()) {
+                if (settings.showContinueWatching && library.continueWatching.isNotEmpty()) {
                     item(key = "continue_watching") {
                         ContinueWatchingRow(
                             items = library.continueWatching,
@@ -132,7 +132,10 @@ fun HomeScreen(
                 if (onOpenLanguageFeed != null && DiscoveryFeeds.languages.isNotEmpty()) {
                     item(key = "browse_languages") {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            ReikaiSectionHeader(title = "Explore by language")
+                            ReikaiSectionHeader(
+                                title = "Explore by language",
+                                showAccentBar = settings.showCatalogAccent
+                            )
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 20.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -191,6 +194,9 @@ fun HomeScreen(
                         showTitleUnderPoster = !settings.hideCardLabels,
                         showNewSoonTags = settings.showNewSoonTags,
                         showRatingBadges = settings.showRatingBadges,
+                        showCatalogAccent = settings.showCatalogAccent,
+                        posterWidthDp = settings.posterWidthDp,
+                        posterCornerRadiusDp = settings.posterCornerRadiusDp,
                         isLandscape = settings.cardStyle == CardStyle.LANDSCAPE,
                         onItemClick = onItemClick,
                         onItemLongClick = onItemLongClick,
@@ -202,7 +208,10 @@ fun HomeScreen(
                 if (onOpenGenreFeed != null && DiscoveryFeeds.movieGenres.isNotEmpty()) {
                     item(key = "browse_genres") {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            ReikaiSectionHeader(title = "Browse genres")
+                            ReikaiSectionHeader(
+                                title = "Browse genres",
+                                showAccentBar = settings.showCatalogAccent
+                            )
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 20.dp),
                                 horizontalArrangement = Arrangement.spacedBy(9.dp)
@@ -232,7 +241,7 @@ fun HomeScreen(
             }
         }
 
-        // Reikai Top Scrim + Animated FlixTopBar ("Movies" + Downloads & Search glass buttons)
+        // Top Scrim + ReikaiTopBar (clean brand + title without Search or Downloads buttons)
         ReikaiProgressiveEdge(
             top = true,
             heightDp = 104,
@@ -240,8 +249,8 @@ fun HomeScreen(
         )
         ReikaiTopBar(
             title = "Zuuvio",
-            onOpenSearch = onOpenSearch,
-            onOpenDownloads = onOpenDownloads,
+            onOpenSearch = null,
+            onOpenDownloads = null,
             modifier = Modifier.align(Alignment.TopCenter)
         )
     }

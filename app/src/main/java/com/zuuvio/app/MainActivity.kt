@@ -97,6 +97,7 @@ import com.zuuvio.app.ui.screens.ProfileHubScreen
 import com.zuuvio.app.ui.screens.ProfilePickerScreen
 import com.zuuvio.app.ui.screens.SearchScreen
 import com.zuuvio.app.ui.screens.SettingsScreen
+import com.zuuvio.app.ui.screens.StreamsScreen
 import com.zuuvio.app.ui.theme.LocalHaze
 import com.zuuvio.app.ui.theme.NuvioBg
 import com.zuuvio.app.ui.theme.NuvioSurface
@@ -116,6 +117,7 @@ private sealed class AppRoute(val route: String, val label: String, val icon: Im
     data object Settings : AppRoute("settings", "Settings", Icons.Default.Settings)
     data object Addons : AppRoute("addons", "Addons")
     data object Detail : AppRoute("detail", "Detail")
+    data object Streams : AppRoute("streams", "Streams")
     data object Catalog : AppRoute("catalog", "Catalog")
     data object Person : AppRoute("person", "Person")
     data object Player : AppRoute("player", "Player")
@@ -224,6 +226,8 @@ private fun NuvioAppRoot(vm: MainViewModel) {
     val isSearchingOpenSubs by vm.isSearchingOpenSubs.collectAsState()
     val resolvedTrailer by vm.resolvedTrailer.collectAsState()
     val isResolvingTrailer by vm.isResolvingTrailer.collectAsState()
+    val lastUsedStreamUrl by vm.lastUsedStreamUrl.collectAsState()
+    val lastUsedStreamAddon by vm.lastUsedStreamAddon.collectAsState()
 
     var actionSheetItem by remember { mutableStateOf<MediaItem?>(null) }
     var actionSheetProgress by remember { mutableStateOf<WatchProgress?>(null) }
@@ -448,6 +452,16 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                     onMoveCatalog = vm::moveCatalog,
                     onResetCatalogs = vm::resetCatalogConfigs,
                     onResetSourceHealth = vm::resetSourceHealth,
+                    onClearContinueWatchingCache = vm::clearContinueWatchingCache,
+                    onClearMetadataCache = vm::clearMetadataCache,
+                    onSendTestNotification = vm::sendTestNotification,
+                    onOpenLibrary = {
+                        navController.navigate(AppRoute.Library.route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
                     onBack = { navController.popBackStack() },
                     onDismissStatusMessage = vm::clearSettingsMessage
                 )
@@ -540,6 +554,7 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                                 { navController.navigate(AppRoute.Player.route) }
                             } else null
                         )
+                        navController.navigate(AppRoute.Streams.route)
                     },
                     onFetchEpisodeStreams = { s, e, title ->
                         vm.fetchStreamsForEpisode(
@@ -550,6 +565,7 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                                 { navController.navigate(AppRoute.Player.route) }
                             } else null
                         )
+                        navController.navigate(AppRoute.Streams.route)
                     },
                     onPlayStream = { stream ->
                         vm.startPlayback(stream)
@@ -560,14 +576,35 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                     },
                     onFetchMovieStreamsWithLang = { lang ->
                         vm.fetchStreamsForMovie(lang = lang)
+                        navController.navigate(AppRoute.Streams.route)
                     },
                     onFetchEpisodeStreamsWithLang = { s, e, title, lang ->
                         vm.fetchStreamsForEpisode(season = s, episodeNumber = e, episodeTitle = title, lang = lang)
+                        navController.navigate(AppRoute.Streams.route)
                     },
                     resolvedTrailer = resolvedTrailer,
                     isResolvingTrailer = isResolvingTrailer,
                     onResolveTrailer = vm::resolveTrailer,
                     onClearTrailer = vm::clearResolvedTrailer
+                )
+            }
+
+            composable(AppRoute.Streams.route) {
+                StreamsScreen(
+                    state = detailState,
+                    continueWatching = library.continueWatching,
+                    lastUsedStreamUrl = lastUsedStreamUrl,
+                    lastUsedStreamAddon = lastUsedStreamAddon,
+                    useExternalPlayer = settings.useExternalPlayer,
+                    onBack = { navController.popBackStack() },
+                    onRefresh = vm::refreshCurrentStreams,
+                    onPlayStream = { stream, positionMs ->
+                        vm.startPlayback(stream, startPositionMs = positionMs)
+                        navController.navigate(AppRoute.Player.route)
+                    },
+                    onDownloadStream = { stream, item, s, e, epTitle ->
+                        vm.enqueueDownload(context, stream, item, s, e, epTitle)
+                    }
                 )
             }
 

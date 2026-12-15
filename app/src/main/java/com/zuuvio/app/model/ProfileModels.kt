@@ -191,7 +191,30 @@ data class AppSettings(
     val externalPlayerPackage: String = "",
     val layoutMode: LayoutMode = LayoutMode.AUTO,
     val enableHaptics: Boolean = true,
-    val useMiniPlayer: Boolean = true
+    val useMiniPlayer: Boolean = true,
+
+    // Nuvio Settings Parity Additions (all backward-compatible defaults)
+    val dynamicArtworkBackground: Boolean = false,
+    val showCatalogAccent: Boolean = true,
+    val posterWidthDp: Int = 122,
+    val posterCornerRadiusDp: Int = 18,
+    val showContinueWatching: Boolean = true,
+    val cwUseEpisodeThumbnails: Boolean = true,
+    val cwResumePromptOnLaunch: Boolean = false,
+    val recentSearchesEnabled: Boolean = true,
+    val rememberLastProfile: Boolean = false,
+    val episodeReleaseAlertsEnabled: Boolean = false,
+    val omdbApiKey: String = "",
+    val mdbListApiKey: String = "",
+    val animeSkipClientId: String = "",
+    val showMoreLikeThis: Boolean = true,
+    val blurUnwatchedEpisodes: Boolean = false,
+    val showFileSizeBadges: Boolean = true,
+    val reuseLastLinkEnabled: Boolean = false,
+    val reuseLastLinkCacheHours: Int = 24,
+    val hideTorrentStats: Boolean = false,
+    val torrentProfile: String = "Balanced",
+    val downloadWifiOnly: Boolean = false
 ) {
     fun resolvedAccentColorHex(): Long {
         val hex = customAccentHex.trim().removePrefix("#")

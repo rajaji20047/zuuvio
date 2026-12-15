@@ -13,6 +13,12 @@ data class RankOpts(
 data class StreamBadges(
     val qualityLabel: String,
     val sizeLabel: String?,
+    val sizeGb: Double = 0.0,
+    val primaryCodec: String? = null,
+    val surroundTag: String? = null,
+    val sourceFormat: String? = null,
+    val langTags: List<String> = emptyList(),
+    val instantLabel: String = "Instant",
     val videoTags: List<String>,
     val audioTags: List<String>,
     val isCached: Boolean,
@@ -30,8 +36,9 @@ object StreamRank {
     private class Info(
         val sizeGb: Double, val sizeLabel: String?, val seeds: Int, val hdr: Boolean, val dv: Boolean,
         val hevc: Boolean, val av1: Boolean, val avc: Boolean, val cam: Boolean, val debrid: Boolean,
-        val hls: Boolean, val remux: Boolean, val multi: Boolean, val web: Boolean,
-        val atmos: Boolean, val dts: Boolean, val eac3: Boolean
+        val hls: Boolean, val remux: Boolean, val bluray: Boolean, val multi: Boolean, val web: Boolean,
+        val webdl: Boolean, val atmos: Boolean, val dts: Boolean, val eac3: Boolean,
+        val ch71: Boolean, val ch51: Boolean, val langs: List<String>
     )
 
     private val sizeRx = Regex("""(\d+(?:\.\d+)?)\s?(GB|MB|GiB|MiB)""", RegexOption.IGNORE_CASE)
@@ -44,11 +51,29 @@ object StreamRank {
     private val avcRx = Regex("""\bAVC\b|x264|H\.?264""", RegexOption.IGNORE_CASE)
     private val debridRx = Regex("""\[(?:RD|AD|PM|TB|DL|OC|ED)\+?]|⚡|\bcached\b""", RegexOption.IGNORE_CASE)
     private val remuxRx = Regex("""remux""", RegexOption.IGNORE_CASE)
+    private val blurayRx = Regex("""blu-?ray|bdrip|brrip""", RegexOption.IGNORE_CASE)
     private val multiRx = Regex("""multi[\s.-]?(audio|sub)|dual[\s.-]?audio""", RegexOption.IGNORE_CASE)
     private val webRx = Regex("""web-?dl|webrip""", RegexOption.IGNORE_CASE)
+    private val webdlRx = Regex("""web-?dl""", RegexOption.IGNORE_CASE)
     private val atmosRx = Regex("""atmos|truehd""", RegexOption.IGNORE_CASE)
     private val dtsRx = Regex("""\bdts(?:-?hd)?\b""", RegexOption.IGNORE_CASE)
     private val eac3Rx = Regex("""\b(eac3|ddp|dd\+|ac3)\b""", RegexOption.IGNORE_CASE)
+    private val ch71Rx = Regex("""\b7\.1\b""", RegexOption.IGNORE_CASE)
+    private val ch51Rx = Regex("""\b5\.1\b""", RegexOption.IGNORE_CASE)
+
+    private val langPatterns: List<Pair<Regex, String>> = listOf(
+        Regex("""\b(hindi|hin)\b""", RegexOption.IGNORE_CASE) to "HI",
+        Regex("""\b(english|eng)\b""", RegexOption.IGNORE_CASE) to "EN",
+        Regex("""\b(tamil|tam)\b""", RegexOption.IGNORE_CASE) to "TA",
+        Regex("""\b(telugu|tel)\b""", RegexOption.IGNORE_CASE) to "TE",
+        Regex("""\b(malayalam|mal)\b""", RegexOption.IGNORE_CASE) to "ML",
+        Regex("""\b(kannada|kan)\b""", RegexOption.IGNORE_CASE) to "KN",
+        Regex("""\b(spanish|spa|latino|castellano)\b""", RegexOption.IGNORE_CASE) to "ES",
+        Regex("""\b(french|fre|fra)\b""", RegexOption.IGNORE_CASE) to "FR",
+        Regex("""\b(german|ger|deu)\b""", RegexOption.IGNORE_CASE) to "DE",
+        Regex("""\b(japanese|jpn|jap)\b""", RegexOption.IGNORE_CASE) to "JA",
+        Regex("""\b(korean|kor)\b""", RegexOption.IGNORE_CASE) to "KO"
+    )
 
     private val infoCache = ConcurrentHashMap<String, Info>()
 
@@ -60,6 +85,13 @@ object StreamRank {
             if (it.groupValues[2].startsWith("M", true)) v / 1024.0 else v
         } ?: 0.0
         val sizeStr = sizeMatch?.let { "${it.groupValues[1]} ${it.groupValues[2].uppercase().replace("GIB", "GB").replace("MIB", "MB")}" }
+        val isMulti = multiRx.containsMatchIn(t)
+        val detectedLangs = buildList {
+            for ((rx, code) in langPatterns) {
+                if (rx.containsMatchIn(t)) add(code)
+            }
+            if (isEmpty() && isMulti) add("Multi")
+        }
         Info(
             sizeGb = size,
             sizeLabel = sizeStr,
@@ -73,11 +105,16 @@ object StreamRank {
             debrid = debridRx.containsMatchIn(t),
             hls = s.url.substringBefore('?').contains(".m3u8", true) || t.contains("HLS"),
             remux = remuxRx.containsMatchIn(t),
-            multi = multiRx.containsMatchIn(t),
+            bluray = blurayRx.containsMatchIn(t),
+            multi = isMulti,
             web = webRx.containsMatchIn(t),
+            webdl = webdlRx.containsMatchIn(t),
             atmos = atmosRx.containsMatchIn(t),
             dts = dtsRx.containsMatchIn(t),
-            eac3 = eac3Rx.containsMatchIn(t)
+            eac3 = eac3Rx.containsMatchIn(t),
+            ch71 = ch71Rx.containsMatchIn(t),
+            ch51 = ch51Rx.containsMatchIn(t),
+            langs = detectedLangs
         )
     }
 
@@ -93,15 +130,40 @@ object StreamRank {
             qInt > 0 -> "${qInt}p"
             else -> s.quality.ifBlank { "HD" }
         }
+        val codec = when {
+            i.av1 -> "AV1"
+            i.hevc -> "HEVC"
+            i.avc -> "H.264"
+            else -> null
+        }
+        val surround = when {
+            i.atmos -> "ATMOS"
+            i.ch71 -> "7.1"
+            i.ch51 -> "5.1"
+            i.dts -> "DTS"
+            i.eac3 -> "DD+"
+            else -> null
+        }
+        val srcFmt = when {
+            i.remux -> "REMUX"
+            i.debrid -> "CACHED"
+            i.bluray -> "BLURAY"
+            i.webdl -> "WEBDL"
+            i.web -> "WEBRIP"
+            s.isTorrent || s.url.startsWith("magnet:", true) -> "P2P"
+            else -> null
+        }
+        val isTorrentUnresolved = (s.isTorrent || s.url.startsWith("magnet:", true)) && !i.debrid
+        val instant = when {
+            s.isExternal -> "External"
+            isTorrentUnresolved -> "Torrent"
+            else -> "Instant"
+        }
         val vTags = buildList {
             if (i.dv) add("DV")
             if (i.hdr) add("HDR")
             if (i.remux) add("REMUX")
-            when {
-                i.av1 -> add("AV1")
-                i.hevc -> add("HEVC")
-                i.avc -> add("H.264")
-            }
+            codec?.let { add(it) }
             if (i.web) add("WEB-DL")
         }
         val aTags = buildList {
@@ -113,6 +175,12 @@ object StreamRank {
         return StreamBadges(
             qualityLabel = qLabel,
             sizeLabel = i.sizeLabel,
+            sizeGb = i.sizeGb,
+            primaryCodec = codec,
+            surroundTag = surround,
+            sourceFormat = srcFmt,
+            langTags = i.langs,
+            instantLabel = instant,
             videoTags = vTags,
             audioTags = aTags,
             isCached = i.debrid,
@@ -191,6 +259,8 @@ object StreamRank {
     fun isCam(s: StreamSource): Boolean = info(s).cam
 
     fun seeders(s: StreamSource): Int = info(s).seeds
+
+    fun sizeGb(s: StreamSource): Double = info(s).sizeGb
 
     fun hashOf(url: String): String? =
         Regex("btih:([0-9a-zA-Z]{32,40})", RegexOption.IGNORE_CASE).find(url)?.groupValues?.get(1)?.lowercase()

@@ -78,11 +78,13 @@ fun CatalogBrowseScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .nuvioTopSafePadding()
-            .padding(start = 20.dp, top = 14.dp, end = 20.dp),
+            .padding(top = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -118,7 +120,10 @@ fun CatalogBrowseScreen(
             }
         }
 
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             items(CatalogSort.entries) { option ->
                 FilterChip(
                     selected = sort == option,
@@ -131,7 +136,11 @@ fun CatalogBrowseScreen(
 
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 112.dp),
-            contentPadding = PaddingValues(bottom = rememberNuvioSafeBottomPadding(28.dp)),
+            contentPadding = PaddingValues(
+                start = 20.dp,
+                end = 20.dp,
+                bottom = rememberNuvioSafeBottomPadding(28.dp)
+            ),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
