@@ -14,24 +14,24 @@
                 android:startX="0"
                 android:startY="0"
                 android:type="linear">
-                <item android:color="#FF090910" android:offset="0" />
-                <item android:color="#FF151029" android:offset="0.55" />
-                <item android:color="#FF0B1320" android:offset="1" />
+                <item android:color="#FF07070C" android:offset="0" />
+                <item android:color="#FF0E0E19" android:offset="0.55" />
+                <item android:color="#FF060B14" android:offset="1" />
             </gradient>
         </aapt:attr>
     </path>
 
     <path
-        android:fillAlpha="0.22"
-        android:pathData="M54,54m-40,0a40,40 0,1 1,80 0a40,40 0,1 1,-80 0">
+        android:fillAlpha="0.26"
+        android:pathData="M54,54m-42,0a42,42 0,1 1,84 0a42,42 0,1 1,-84 0">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:centerX="54"
                 android:centerY="54"
-                android:gradientRadius="40"
+                android:gradientRadius="42"
                 android:type="radial">
-                <item android:color="#FF7C4DFF" android:offset="0" />
-                <item android:color="#007C4DFF" android:offset="1" />
+                <item android:color="#FF6D28D9" android:offset="0" />
+                <item android:color="#006D28D9" android:offset="1" />
             </gradient>
         </aapt:attr>
     </path>

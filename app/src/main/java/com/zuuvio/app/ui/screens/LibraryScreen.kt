@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -34,9 +35,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,6 +54,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.zuuvio.app.data.local.DownloadHelper
 import com.zuuvio.app.data.local.DownloadStatusInfo
@@ -64,9 +64,10 @@ import com.zuuvio.app.model.ProfileLibraryState
 import com.zuuvio.app.model.UserProfile
 import com.zuuvio.app.model.WatchProgress
 import com.zuuvio.app.ui.components.MediaPosterCard
-import com.zuuvio.app.ui.components.nuvioTopSafePadding
+import com.zuuvio.app.ui.components.ReikaiGlassCircleIconButton
+import com.zuuvio.app.ui.components.ReikaiTopBar
 import com.zuuvio.app.ui.components.rememberNuvioSafeBottomPadding
-import com.zuuvio.app.ui.theme.NuvioBg
+import com.zuuvio.app.ui.theme.NuvioBorder
 import com.zuuvio.app.ui.theme.NuvioSecondary
 import com.zuuvio.app.ui.theme.NuvioSurface
 import com.zuuvio.app.ui.theme.NuvioTextPrimary
@@ -107,29 +108,53 @@ fun LibraryScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .nuvioTopSafePadding()
-            .padding(top = 14.dp)
     ) {
-        Text(
-            text = "${activeProfile.avatarEmoji} ${activeProfile.name}'s Library",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.ExtraBold,
-            color = NuvioTextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+        ReikaiTopBar(
+            title = "Library",
+            trailingContent = {
+                ReikaiGlassCircleIconButton(onClick = { showNewCollectionDialog = true }) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "New Collection",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
         )
 
-        ScrollableTabRow(
-            selectedTabIndex = selectedTab,
-            containerColor = MaterialTheme.colorScheme.background,
-            contentColor = MaterialTheme.colorScheme.primary,
-            edgePadding = 20.dp
+        val tabs = listOf(
+            "Watchlist (${library.watchlist.size})",
+            "Collections (${library.collections.size})",
+            "Downloads (${library.downloads.size})",
+            "History (${library.continueWatching.size})"
+        )
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Watchlist (${library.watchlist.size})") })
-            Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Collections (${library.collections.size})") })
-            Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("Downloads (${library.downloads.size})") })
-            Tab(selected = selectedTab == 3, onClick = { selectedTab = 3 }, text = { Text("History (${library.continueWatching.size})") })
+            items(tabs.size) { idx ->
+                val sel = selectedTab == idx
+                val accent = MaterialTheme.colorScheme.primary
+                Surface(
+                    color = if (sel) accent else NuvioSurface,
+                    shape = CircleShape,
+                    border = if (sel) null else BorderStroke(0.75.dp, NuvioBorder),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable { selectedTab = idx }
+                ) {
+                    Text(
+                        text = tabs[idx],
+                        color = if (sel) Color.White else NuvioTextSecondary,
+                        fontSize = 13.sp,
+                        fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+                    )
+                }
+            }
         }
 
         when (selectedTab) {

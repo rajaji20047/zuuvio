@@ -239,7 +239,7 @@ fun HomeScreen(
             modifier = Modifier.align(Alignment.TopCenter)
         )
         ReikaiTopBar(
-            title = "Movies",
+            title = "Zuuvio",
             onOpenSearch = onOpenSearch,
             onOpenDownloads = onOpenDownloads,
             modifier = Modifier.align(Alignment.TopCenter)

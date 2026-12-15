@@ -49,9 +49,10 @@ import com.zuuvio.app.data.reikai.DiscoveryFeeds
 import com.zuuvio.app.model.MediaItem
 import com.zuuvio.app.model.MediaType
 import com.zuuvio.app.ui.components.MediaPosterCard
-import com.zuuvio.app.ui.components.nuvioTopSafePadding
+import com.zuuvio.app.ui.components.ReikaiSectionHeader
+import com.zuuvio.app.ui.components.ReikaiTopBar
 import com.zuuvio.app.ui.components.rememberNuvioSafeBottomPadding
-import com.zuuvio.app.ui.theme.NuvioBg
+import com.zuuvio.app.ui.theme.NuvioBorder
 import com.zuuvio.app.ui.theme.NuvioPrimary
 import com.zuuvio.app.ui.theme.NuvioSurface
 import com.zuuvio.app.ui.theme.NuvioTextPrimary
@@ -79,19 +80,10 @@ fun SearchScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .nuvioTopSafePadding()
-            .padding(start = 20.dp, top = 14.dp, end = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .background(MaterialTheme.colorScheme.background),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(
-            text = "Discover & Search",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.ExtraBold,
-            color = NuvioTextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        ReikaiTopBar(title = "Discover")
 
         OutlinedTextField(
             value = query,
@@ -112,13 +104,18 @@ fun SearchScreen(
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSearch(query) }),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
         )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             FilterChip(
                 selected = filterType == null,
                 onClick = { filterType = null },
@@ -143,24 +140,20 @@ fun SearchScreen(
             when {
                 isSearching -> {
                     CircularProgressIndicator(
-                        color = NuvioPrimary,
+                        color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.align(Alignment.Center)
                     )
                 }
                 query.isBlank() -> {
                     LazyColumn(
-                        contentPadding = PaddingValues(top = 4.dp, bottom = rememberNuvioSafeBottomPadding(104.dp)),
-                        verticalArrangement = Arrangement.spacedBy(20.dp)
+                        contentPadding = PaddingValues(top = 6.dp, bottom = rememberNuvioSafeBottomPadding(104.dp)),
+                        verticalArrangement = Arrangement.spacedBy(22.dp)
                     ) {
                         item(key = "lang_feeds") {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(
-                                    text = "Regional & Language Collections",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = NuvioTextPrimary
-                                )
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                ReikaiSectionHeader(title = "Regional & Language")
                                 FlowRow(
+                                    modifier = Modifier.padding(horizontal = 20.dp),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
@@ -168,7 +161,7 @@ fun SearchScreen(
                                         Surface(
                                             color = NuvioSurface,
                                             shape = CircleShape,
-                                            border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.08f)),
+                                            border = BorderStroke(0.75.dp, NuvioBorder),
                                             modifier = Modifier.clickable { onOpenLanguageFeed(lang) }
                                         ) {
                                             Text(
@@ -184,14 +177,10 @@ fun SearchScreen(
                         }
 
                         item(key = "genre_feeds") {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(
-                                    text = "Browse Movie Genres",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = NuvioTextPrimary
-                                )
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                ReikaiSectionHeader(title = "Browse genres")
                                 FlowRow(
+                                    modifier = Modifier.padding(horizontal = 20.dp),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
@@ -199,7 +188,7 @@ fun SearchScreen(
                                         Surface(
                                             color = NuvioSurface,
                                             shape = CircleShape,
-                                            border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.08f)),
+                                            border = BorderStroke(0.75.dp, NuvioBorder),
                                             modifier = Modifier.clickable { onOpenGenreFeed(genre) }
                                         ) {
                                             Text(
@@ -218,7 +207,8 @@ fun SearchScreen(
                             Text(
                                 text = "Tip: Search across TMDB, Stremio addons, and Internet Archive public-domain cinema.",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = NuvioTextSecondary
+                                color = NuvioTextSecondary,
+                                modifier = Modifier.padding(horizontal = 20.dp)
                             )
                         }
                     }
@@ -234,7 +224,12 @@ fun SearchScreen(
                 else -> {
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(minSize = 110.dp),
-                        contentPadding = PaddingValues(top = 6.dp, bottom = rememberNuvioSafeBottomPadding(104.dp)),
+                        contentPadding = PaddingValues(
+                            start = 20.dp,
+                            top = 6.dp,
+                            end = 20.dp,
+                            bottom = rememberNuvioSafeBottomPadding(104.dp)
+                        ),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
