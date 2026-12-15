@@ -32,8 +32,15 @@
     @android.webkit.JavascriptInterface <methods>;
 }
 
+# Keep shrinking/obfuscation enabled, skip optimization passes that can break .cs3 DEX interface shims
+-dontoptimize
+
 # CloudStream .cs3 plugins use PathClassLoader at runtime and link against these APIs + stdlib/coroutines
--keep,includedescriptorclasses class com.lagradost.** { *; }
+-keep class com.lagradost.** { *; }
+-keep interface com.lagradost.** { *; }
+-keep class com.zuuvio.app.cs.** { *; }
+-keep interface com.zuuvio.app.cs.** { *; }
+-keep,allowoptimization class kotlin.** { public protected *; }
 -keep,includedescriptorclasses class kotlinx.coroutines.** { *; }
 -keep,includedescriptorclasses class kotlin.coroutines.** { *; }
 -keep,includedescriptorclasses class kotlin.jvm.** { *; }
@@ -49,13 +56,26 @@
 -keep,includedescriptorclasses class kotlin.Result* { *; }
 -keep,includedescriptorclasses class kotlin.Pair { *; }
 -keep,includedescriptorclasses class kotlin.Triple { *; }
--keep,includedescriptorclasses class com.fasterxml.jackson.** { *; }
--keep,includedescriptorclasses class com.google.gson.** { *; }
--keep,includedescriptorclasses class org.jsoup.** { *; }
--keep,includedescriptorclasses class org.json.** { *; }
--keep,includedescriptorclasses class io.ktor.** { *; }
--keep,includedescriptorclasses class okhttp3.** { *; }
--keep,includedescriptorclasses class okio.** { *; }
+-keep class com.fasterxml.jackson.** { *; }
+-keep interface com.fasterxml.jackson.** { *; }
+-keep class com.google.gson.** { *; }
+-keep interface com.google.gson.** { *; }
+-keep class org.jsoup.** { *; }
+-keep interface org.jsoup.** { *; }
+-keep class org.json.** { *; }
+-keep class io.ktor.** { *; }
+-keep class okhttp3.** { *; }
+-keep interface okhttp3.** { *; }
+-keep class okio.** { *; }
+-keep interface okio.** { *; }
+-keep class kotlinx.serialization.** { *; }
+-keep interface kotlinx.serialization.** { *; }
+-keep class com.uwetrottmann.tmdb2.** { *; }
+-keep interface com.uwetrottmann.tmdb2.** { *; }
+-keep class kotlinx.datetime.** { *; }
+-keep interface kotlinx.datetime.** { *; }
+-keep class org.schabi.newpipe.extractor.** { *; }
+-keep interface org.schabi.newpipe.extractor.** { *; }
 -keep,includedescriptorclasses class fi.iki.elonen.** { *; }
 -keep,includedescriptorclasses class me.xdrop.** { *; }
 -keep,includedescriptorclasses class org.mozilla.** { *; }

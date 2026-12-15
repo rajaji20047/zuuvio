@@ -214,7 +214,28 @@ data class AppSettings(
     val reuseLastLinkCacheHours: Int = 24,
     val hideTorrentStats: Boolean = false,
     val torrentProfile: String = "Balanced",
-    val downloadWifiOnly: Boolean = false
+    val downloadWifiOnly: Boolean = false,
+    val disabledCsPluginIds: Set<String> = emptySet(),
+
+    // Nuvio Enhanced Controls
+    val showCwReadyBadge: Boolean = true,
+    val smartShelvesEnabled: Boolean = false,
+    val quietHomeMode: Boolean = false,
+    val heroArtworkBackdrop: Boolean = true,
+    val heroCompactMetadata: Boolean = false,
+    val showHeroDetailsButton: Boolean = true,
+    val episodeCardsCompact: Boolean = false,
+    val showPlayerStatusOverlay: Boolean = false,
+    val volumeBoostEnabled: Boolean = true,
+    val showNextEpisodeButton: Boolean = true,
+    val hidePlayerExternalButton: Boolean = false,
+    val hidePlayerPipButton: Boolean = false,
+    val hidePlayerLockButton: Boolean = false,
+    val hidePlayerResizeButton: Boolean = false,
+    val hidePlayerSpeedButton: Boolean = false,
+    val statusBarVisible: Boolean = true,
+    val backgroundStreamPrefetchEnabled: Boolean = false,
+    val pinnedStreamAddons: Set<String> = emptySet()
 ) {
     fun resolvedAccentColorHex(): Long {
         val hex = customAccentHex.trim().removePrefix("#")

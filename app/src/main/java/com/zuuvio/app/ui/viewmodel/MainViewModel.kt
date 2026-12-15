@@ -258,7 +258,10 @@ class MainViewModel(
     val isResolvingTrailer: StateFlow<Boolean> = _isResolvingTrailer.asStateFlow()
 
     init {
-        refreshInstalledPluginSets()
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { mediaRepo.csHost.ensureLoaded() }
+            refreshInstalledPluginSets()
+        }
         refreshHome()
     }
 
@@ -299,6 +302,16 @@ class MainViewModel(
                 detail = loaded,
                 selectedSeason = firstSeason
             )
+            if (currentSettings.backgroundStreamPrefetchEnabled) {
+                if (loaded.item.type == MediaType.SERIES) {
+                    val firstEp = loaded.episodesBySeason[firstSeason]?.firstOrNull()
+                    if (firstEp != null) {
+                        fetchStreamsForEpisode(firstEp.season, firstEp.number, firstEp.title)
+                    }
+                } else {
+                    fetchStreamsForMovie()
+                }
+            }
         }
     }
 
@@ -1051,6 +1064,44 @@ class MainViewModel(
         mediaRepo.uninstallCsPlugin(plugin, repoUrl)
         refreshInstalledPluginSets()
         _addonMessage.value = "Uninstalled ${plugin.name}"
+    }
+
+    fun toggleCsPluginEnabled(plugin: CsPluginInfo, repoUrl: String) {
+        viewModelScope.launch {
+            val s = prefsRepo.settingsFlow.first()
+            val key = mediaRepo.csPluginKey(plugin, repoUrl)
+            val next = if (key in s.disabledCsPluginIds) {
+                s.disabledCsPluginIds - key
+            } else {
+                s.disabledCsPluginIds + key
+            }
+            prefsRepo.updateSettings(s.copy(disabledCsPluginIds = next))
+            val nowEnabled = key !in next
+            _addonMessage.value = "${plugin.name} ${if (nowEnabled) "enabled" else "disabled"}"
+        }
+    }
+
+    fun hasCsPluginSettings(plugin: CsPluginInfo, repoUrl: String): Boolean =
+        mediaRepo.hasCsPluginSettings(plugin, repoUrl)
+
+    fun openCsPluginSettings(plugin: CsPluginInfo, repoUrl: String, context: Context) {
+        val uiCtx = CrashGuard.activity?.get() ?: context
+        if (!mediaRepo.openCsPluginSettings(plugin, repoUrl, uiCtx)) {
+            _addonMessage.value = "${plugin.name} has no native settings"
+        }
+    }
+
+    fun togglePinnedStreamAddon(addonName: String) {
+        viewModelScope.launch {
+            val s = prefsRepo.settingsFlow.first()
+            val next = if (addonName in s.pinnedStreamAddons) {
+                s.pinnedStreamAddons - addonName
+            } else {
+                s.pinnedStreamAddons + addonName
+            }
+            prefsRepo.updateSettings(s.copy(pinnedStreamAddons = next))
+            showSettingsBanner(if (addonName in next) "Pinned $addonName" else "Unpinned $addonName")
+        }
     }
 
     fun installNuvioRepo(input: String) {

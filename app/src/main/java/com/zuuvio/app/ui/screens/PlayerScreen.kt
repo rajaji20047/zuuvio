@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Color as AndroidColor
 import android.media.AudioManager
+import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.util.Rational
 import android.util.TypedValue
@@ -272,8 +273,9 @@ fun PlayerScreen(
                 } else {
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                     val st = torrentState
-                    val statusLine = when (st?.stage) {
-                        "buffering" -> {
+                    val statusLine = when {
+                        st?.stage == "buffering" && settings.hideTorrentStats -> "Buffering torrent..."
+                        st?.stage == "buffering" -> {
                             val pct = (st.progress * 100).roundToInt().coerceIn(0, 100)
                             val kbps = (st.speedBps / 1024L).coerceAtLeast(0L)
                             "Buffering torrent ($pct%) • ${st.peers} peers • ${kbps} KB/s"
@@ -364,6 +366,7 @@ private fun PlayerContent(
     var seekFeedbackText by remember { mutableStateOf<String?>(null) }
     var brightnessHud by remember { mutableFloatStateOf(-1f) }
     var volumeHud by remember { mutableFloatStateOf(-1f) }
+    var loudnessEnhancer by remember { mutableStateOf<LoudnessEnhancer?>(null) }
     var codecSummary by remember { mutableStateOf("Loading stream info...") }
     var failoverBanner by remember { mutableStateOf<String?>(null) }
     var currentTracks by remember { mutableStateOf(Tracks.EMPTY) }
@@ -524,9 +527,15 @@ private fun PlayerContent(
 
         onDispose {
             onSaveProgress(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
+            runCatching { loudnessEnhancer?.release() }
+            loudnessEnhancer = null
             exoPlayer.removeListener(listener)
             exoPlayer.release()
-            insetsController?.show(WindowInsetsCompat.Type.systemBars())
+            if (settings.statusBarVisible) {
+                insetsController?.show(WindowInsetsCompat.Type.systemBars())
+            } else {
+                insetsController?.show(WindowInsetsCompat.Type.navigationBars())
+            }
             activity?.requestedOrientation = originalOrientation
         }
     }
@@ -620,19 +629,21 @@ private fun PlayerContent(
                     }
                 )
             }
-            .pointerInput(isLocked, settings.enableBrightnessGesture, settings.enableVolumeGesture) {
+            .pointerInput(isLocked, settings.enableBrightnessGesture, settings.enableVolumeGesture, settings.volumeBoostEnabled) {
                 if (isLocked || (!settings.enableBrightnessGesture && !settings.enableVolumeGesture)) return@pointerInput
                 var startX = 0f
                 var brightnessValue = activity?.window?.attributes?.screenBrightness?.takeIf { it >= 0f } ?: 0.5f
                 var maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
                 var volFraction = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVol
+                val maxBoostFraction = if (settings.volumeBoostEnabled) 2.0f else 1.0f
 
                 detectVerticalDragGestures(
                     onDragStart = { offset ->
                         startX = offset.x
                         brightnessValue = activity?.window?.attributes?.screenBrightness?.takeIf { it >= 0f } ?: 0.5f
                         maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-                        volFraction = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVol
+                        val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVol
+                        if (volFraction <= 1.0f || curVol < 0.98f) volFraction = curVol
                     },
                     onVerticalDrag = { _, dragAmount ->
                         val delta = -dragAmount / (size.height.coerceAtLeast(1) * 0.7f)
@@ -645,9 +656,18 @@ private fun PlayerContent(
                             }
                             brightnessHud = brightnessValue
                         } else if (startX >= size.width / 2f && settings.enableVolumeGesture) {
-                            volFraction = (volFraction + delta).coerceIn(0f, 1f)
-                            val targetVol = (volFraction * maxVol).roundToInt()
-                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetVol, 0)
+                            volFraction = (volFraction + delta).coerceIn(0f, maxBoostFraction)
+                            val sysVol = (volFraction.coerceAtMost(1f) * maxVol).roundToInt()
+                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, sysVol, 0)
+                            val boostGainMb = ((volFraction - 1f).coerceAtLeast(0f) * 1500f).toInt()
+                            runCatching {
+                                val sid = exoPlayer.audioSessionId
+                                if (sid != C.AUDIO_SESSION_ID_UNSET) {
+                                    val enh = loudnessEnhancer ?: LoudnessEnhancer(sid).also { loudnessEnhancer = it }
+                                    enh.setTargetGain(boostGainMb)
+                                    enh.enabled = boostGainMb > 0
+                                }
+                            }
                             volumeHud = volFraction
                         }
                     }
@@ -729,7 +749,7 @@ private fun PlayerContent(
             GestureLevelHud(
                 icon = Icons.Rounded.VolumeUp,
                 label = "${(volumeHud * 100).roundToInt()}%",
-                fraction = volumeHud,
+                fraction = volumeHud.coerceIn(0f, 1f),
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .padding(end = 28.dp)
@@ -901,6 +921,30 @@ private fun PlayerContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         // Clock & End Time Pill (Nuvio PlayerClockEndTimeOverlay)
+                        if (settings.showPlayerStatusOverlay) {
+                            val fmt = exoPlayer.videoFormat
+                            val statusText = listOfNotNull(
+                                fmt?.let { "${it.height}p" },
+                                "${playbackSpeed}x",
+                                if (isBuffering) "Buffering" else null
+                            ).joinToString(" • ")
+                            if (statusText.isNotBlank()) {
+                                Surface(
+                                    color = Color.Black.copy(alpha = 0.58f),
+                                    shape = CircleShape,
+                                    modifier = Modifier.border(0.75.dp, Color.White.copy(alpha = 0.2f), CircleShape)
+                                ) {
+                                    Text(
+                                        text = statusText,
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                        }
+
                         if (settings.showPlayerClockEndTime && durationMs > 0L) {
                             Surface(
                                 color = Color.Black.copy(alpha = 0.58f),
@@ -921,14 +965,16 @@ private fun PlayerContent(
                             }
                         }
 
-                        LiquidGlassIconButton(
-                            icon = Icons.Rounded.LockOpen,
-                            contentDescription = "Lock Screen",
-                            onClick = {
-                                isLocked = true
-                                showControls = true
-                            }
-                        )
+                        if (!settings.hidePlayerLockButton) {
+                            LiquidGlassIconButton(
+                                icon = Icons.Rounded.LockOpen,
+                                contentDescription = "Lock Screen",
+                                onClick = {
+                                    isLocked = true
+                                    showControls = true
+                                }
+                            )
+                        }
 
                         if (settings.useMiniPlayer) {
                             LiquidGlassIconButton(
@@ -942,7 +988,7 @@ private fun PlayerContent(
                             )
                         }
 
-                        if (settings.enablePip && activity != null) {
+                        if (!settings.hidePlayerPipButton && settings.enablePip && activity != null) {
                             LiquidGlassIconButton(
                                 icon = Icons.Rounded.PictureInPictureAlt,
                                 contentDescription = "PiP",
@@ -961,23 +1007,25 @@ private fun PlayerContent(
                             onClick = { activeSheet = PlayerSheet.INFO }
                         )
 
-                        LiquidGlassIconButton(
-                            icon = Icons.AutoMirrored.Rounded.OpenInNew,
-                            contentDescription = "External Player",
-                            onClick = {
-                                ZuuvioHaptics.perform(view, Haptic.CLICK)
-                                exoPlayer.pause()
-                                ExternalPlayer.open(
-                                    context,
-                                    playableUrl,
-                                    session.title,
-                                    session.headers,
-                                    session.subtitles,
-                                    exoPlayer.currentPosition.coerceAtLeast(0L),
-                                    settings.externalPlayerPackage
-                                )
-                            }
-                        )
+                        if (!settings.hidePlayerExternalButton) {
+                            LiquidGlassIconButton(
+                                icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                                contentDescription = "External Player",
+                                onClick = {
+                                    ZuuvioHaptics.perform(view, Haptic.CLICK)
+                                    exoPlayer.pause()
+                                    ExternalPlayer.open(
+                                        context,
+                                        playableUrl,
+                                        session.title,
+                                        session.headers,
+                                        session.subtitles,
+                                        exoPlayer.currentPosition.coerceAtLeast(0L),
+                                        settings.externalPlayerPackage
+                                    )
+                                }
+                            )
+                        }
                     }
                 }
 
@@ -1097,19 +1145,23 @@ private fun PlayerContent(
                             label = "Subtitles",
                             onClick = { activeSheet = PlayerSheet.SUBTITLES }
                         )
-                        PlayerToolbarPill(
-                            icon = Icons.Rounded.Speed,
-                            label = "${playbackSpeed}x",
-                            onClick = { activeSheet = PlayerSheet.SPEED }
-                        )
-                        PlayerToolbarPill(
-                            icon = Icons.Rounded.AspectRatio,
-                            label = resizeModes[resizeModeIndex].second,
-                            onClick = {
-                                interactionTick++
-                                resizeModeIndex = (resizeModeIndex + 1) % resizeModes.size
-                            }
-                        )
+                        if (!settings.hidePlayerSpeedButton) {
+                            PlayerToolbarPill(
+                                icon = Icons.Rounded.Speed,
+                                label = "${playbackSpeed}x",
+                                onClick = { activeSheet = PlayerSheet.SPEED }
+                            )
+                        }
+                        if (!settings.hidePlayerResizeButton) {
+                            PlayerToolbarPill(
+                                icon = Icons.Rounded.AspectRatio,
+                                label = resizeModes[resizeModeIndex].second,
+                                onClick = {
+                                    interactionTick++
+                                    resizeModeIndex = (resizeModeIndex + 1) % resizeModes.size
+                                }
+                            )
+                        }
                         if (session.availableStreams.size > 1) {
                             PlayerToolbarPill(
                                 icon = Icons.Rounded.SwapHoriz,
@@ -1124,7 +1176,7 @@ private fun PlayerContent(
                                 onClick = { activeSheet = PlayerSheet.EPISODES }
                             )
                         }
-                        if (nextEpisode != null) {
+                        if (settings.showNextEpisodeButton && nextEpisode != null) {
                             PlayerToolbarPill(
                                 icon = Icons.Rounded.SkipNext,
                                 label = "Next",

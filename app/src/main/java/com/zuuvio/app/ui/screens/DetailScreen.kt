@@ -125,6 +125,7 @@ fun DetailScreen(
     collections: List<CustomCollection>,
     useExternalPlayer: Boolean,
     showCastRow: Boolean = true,
+    defaultCompactEpisodes: Boolean = false,
     onBack: () -> Unit,
     onToggleWatchlist: (MediaItem) -> Unit,
     onToggleWatched: (String) -> Unit,
@@ -148,7 +149,7 @@ fun DetailScreen(
     val detail = state.detail
     var showCollectionDialog by remember { mutableStateOf(false) }
     var overviewExpanded by remember { mutableStateOf(false) }
-    var compactEpisodes by remember { mutableStateOf(false) }
+    var compactEpisodes by remember(defaultCompactEpisodes) { mutableStateOf(defaultCompactEpisodes) }
     var activeTrailerUrl by remember { mutableStateOf<String?>(null) }
 
     Box(

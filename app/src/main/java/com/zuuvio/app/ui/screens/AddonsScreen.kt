@@ -1,5 +1,6 @@
 package com.zuuvio.app.ui.screens
 
+import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,9 +32,9 @@ import androidx.compose.material.icons.rounded.Cookie
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,7 +46,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,25 +67,32 @@ import com.zuuvio.app.nuvio.NuvioHost
 import com.zuuvio.app.ui.components.TagBadge
 import com.zuuvio.app.ui.components.nuvioTopSafePadding
 import com.zuuvio.app.ui.components.rememberNuvioSafeBottomPadding
-import com.zuuvio.app.ui.theme.NuvioBg
 import com.zuuvio.app.ui.theme.NuvioSecondary
 import com.zuuvio.app.ui.theme.NuvioSurface
 import com.zuuvio.app.ui.theme.NuvioSurfaceElevated
 import com.zuuvio.app.ui.theme.NuvioTextPrimary
 import com.zuuvio.app.ui.theme.NuvioTextSecondary
 
+enum class SourceInstallSection(val title: String) {
+    ADDONS("Addons"),
+    CLOUDSTREAM("CloudStream (.cs3)"),
+    JS_PLUGINS("Plugins (JS)")
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AddonsScreen(
-    addons: List<InstalledAddon>,
+    section: SourceInstallSection = SourceInstallSection.ADDONS,
+    addons: List<InstalledAddon> = emptyList(),
     statusMessage: String?,
     onBack: () -> Unit,
-    onInstallAddon: (String) -> Unit,
-    onToggleAddon: (manifestUrl: String, enabled: Boolean) -> Unit,
-    onRemoveAddon: (manifestUrl: String) -> Unit,
+    onInstallAddon: (String) -> Unit = {},
+    onToggleAddon: (manifestUrl: String, enabled: Boolean) -> Unit = { _, _ -> },
+    onRemoveAddon: (manifestUrl: String) -> Unit = {},
     csRepos: List<InstalledCsRepo> = emptyList(),
     csPluginsByRepo: Map<String, List<CsPluginInfo>> = emptyMap(),
     installedCsIds: Set<String> = emptySet(),
+    disabledCsPluginIds: Set<String> = emptySet(),
     nuvioRepos: List<InstalledNuvioRepo> = emptyList(),
     nuvioScrapersByRepo: Map<String, List<NuvioScraperInfo>> = emptyMap(),
     installedNuvioIds: Set<String> = emptySet(),
@@ -93,6 +101,9 @@ fun AddonsScreen(
     onRemoveCsRepo: (String) -> Unit = {},
     onInstallCsPlugin: (CsPluginInfo, String) -> Unit = { _, _ -> },
     onUninstallCsPlugin: (CsPluginInfo, String) -> Unit = { _, _ -> },
+    onToggleCsPluginEnabled: (CsPluginInfo, String) -> Unit = { _, _ -> },
+    hasCsPluginSettings: (CsPluginInfo, String) -> Boolean = { _, _ -> false },
+    onOpenCsPluginSettings: (CsPluginInfo, String, Context) -> Unit = { _, _, _ -> },
     onInstallNuvioRepo: (String) -> Unit = {},
     onLoadNuvioRepoScrapers: (InstalledNuvioRepo) -> Unit = {},
     onRemoveNuvioRepo: (String) -> Unit = {},
@@ -100,8 +111,8 @@ fun AddonsScreen(
     onUninstallNuvioScraper: (NuvioScraperInfo, String) -> Unit = { _, _ -> },
     onClearCloudflareCookies: () -> Unit = {}
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) } // 0=Stremio, 1=CloudStream, 2=Nuvio JS
-    var urlInput by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    var urlInput by remember(section) { mutableStateOf("") }
     var expandedCsRepos by remember { mutableStateOf(setOf<String>()) }
     var expandedNuvioRepos by remember { mutableStateOf(setOf<String>()) }
 
@@ -115,6 +126,7 @@ fun AddonsScreen(
             .padding(start = 20.dp, top = 14.dp, end = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Separated Dedicated Screen Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -126,7 +138,7 @@ fun AddonsScreen(
                 modifier = Modifier.weight(1f)
             ) {
                 Surface(
-                    color = com.zuuvio.app.ui.theme.NuvioSurface,
+                    color = NuvioSurface,
                     shape = RoundedCornerShape(14.dp),
                     border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.12f)),
                     modifier = Modifier
@@ -143,16 +155,27 @@ fun AddonsScreen(
                         )
                     }
                 }
-                Text(
-                    text = "Sources & Extensions",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = NuvioTextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = section.title,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = NuvioTextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = when (section) {
+                            SourceInstallSection.ADDONS -> "${addons.count { it.enabled }}/${addons.size} enabled"
+                            SourceInstallSection.CLOUDSTREAM -> "${installedCsIds.size} plugins installed"
+                            SourceInstallSection.JS_PLUGINS -> "${installedNuvioIds.size} scrapers installed"
+                        },
+                        fontSize = 12.sp,
+                        color = NuvioTextSecondary
+                    )
+                }
             }
-            if (selectedTab == 1 || selectedTab == 2) {
+            if (section == SourceInstallSection.CLOUDSTREAM || section == SourceInstallSection.JS_PLUGINS) {
                 TextButton(onClick = onClearCloudflareCookies) {
                     Icon(Icons.Rounded.Cookie, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
@@ -161,36 +184,11 @@ fun AddonsScreen(
             }
         }
 
-        // Source Engine Tabs
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = selectedTab == 0,
-                onClick = { selectedTab = 0; urlInput = "" },
-                shape = CircleShape,
-                leadingIcon = { Icon(Icons.Default.Extension, null, modifier = Modifier.size(16.dp)) },
-                label = { Text("Stremio (${addons.size})") }
-            )
-            FilterChip(
-                selected = selectedTab == 1,
-                onClick = { selectedTab = 1; urlInput = "" },
-                shape = CircleShape,
-                leadingIcon = { Icon(Icons.Rounded.Storage, null, modifier = Modifier.size(16.dp)) },
-                label = { Text("CS3 (${installedCsIds.size})") }
-            )
-            FilterChip(
-                selected = selectedTab == 2,
-                onClick = { selectedTab = 2; urlInput = "" },
-                shape = CircleShape,
-                leadingIcon = { Icon(Icons.Rounded.Code, null, modifier = Modifier.size(16.dp)) },
-                label = { Text("Nuvio JS (${installedNuvioIds.size})") }
-            )
-        }
-
         Text(
-            text = when (selectedTab) {
-                0 -> "Connect Stremio HTTP manifests (supports catalog, meta, stream, P2P infoHash torrents & subtitles)."
-                1 -> "Add CloudStream repositories (URL, cloudstreamrepo://, or short code) and install .cs3 movie/series plugins."
-                else -> "Add Nuvio plugin repositories (manifest.json, GitHub, Codeberg, or nuvio://) running sandboxed in QuickJS."
+            text = when (section) {
+                SourceInstallSection.ADDONS -> "Install and manage Stremio HTTP addon manifests for catalogs, metadata, streams, and subtitles."
+                SourceInstallSection.CLOUDSTREAM -> "Install CloudStream repositories (URL, cloudstreamrepo://, or short code) and manage .cs3 plugins."
+                SourceInstallSection.JS_PLUGINS -> "Install JavaScript scraper repositories (manifest.json, GitHub, Codeberg, or nuvio://) running in QuickJS."
             },
             style = MaterialTheme.typography.bodyMedium,
             color = NuvioTextSecondary
@@ -206,10 +204,10 @@ fun AddonsScreen(
                 onValueChange = { urlInput = it },
                 placeholder = {
                     Text(
-                        when (selectedTab) {
-                            0 -> "https://.../manifest.json"
-                            1 -> "cloudstreamrepo://... or repo URL / shortcode"
-                            else -> "GitHub / Codeberg repo or manifest.json"
+                        when (section) {
+                            SourceInstallSection.ADDONS -> "https://.../manifest.json"
+                            SourceInstallSection.CLOUDSTREAM -> "cloudstreamrepo://... or repo URL / shortcode"
+                            SourceInstallSection.JS_PLUGINS -> "GitHub / Codeberg repo or manifest.json"
                         }
                     )
                 },
@@ -221,10 +219,10 @@ fun AddonsScreen(
                 onClick = {
                     val v = urlInput.trim()
                     if (v.isNotBlank()) {
-                        when (selectedTab) {
-                            0 -> onInstallAddon(v)
-                            1 -> onInstallCsRepo(v)
-                            2 -> onInstallNuvioRepo(v)
+                        when (section) {
+                            SourceInstallSection.ADDONS -> onInstallAddon(v)
+                            SourceInstallSection.CLOUDSTREAM -> onInstallCsRepo(v)
+                            SourceInstallSection.JS_PLUGINS -> onInstallNuvioRepo(v)
                         }
                         urlInput = ""
                     }
@@ -256,69 +254,75 @@ fun AddonsScreen(
             contentPadding = PaddingValues(bottom = rememberNuvioSafeBottomPadding(24.dp)),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            when (selectedTab) {
-                0 -> {
-                    items(addons, key = { it.manifestUrl }) { addon ->
-                        Surface(
-                            color = NuvioSurface,
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+            when (section) {
+                SourceInstallSection.ADDONS -> {
+                    if (addons.isEmpty()) {
+                        item {
+                            EmptySourcesCard("No Stremio addons installed yet. Paste an HTTP manifest URL above.")
+                        }
+                    } else {
+                        items(addons, key = { it.manifestUrl }) { addon ->
+                            Surface(
+                                color = NuvioSurface,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Row(
+                                        modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier.weight(1f)
+                                        horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Icon(Icons.Default.Extension, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                        Column {
-                                            Text(
-                                                text = "${addon.manifest.name} (v${addon.manifest.version})",
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = NuvioTextPrimary
-                                            )
-                                            Text(
-                                                text = addon.manifestUrl,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = NuvioTextSecondary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(Icons.Default.Extension, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                            Column {
+                                                Text(
+                                                    text = "${addon.manifest.name} (v${addon.manifest.version})",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = NuvioTextPrimary
+                                                )
+                                                Text(
+                                                    text = addon.manifestUrl,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = NuvioTextSecondary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        Switch(
+                                            checked = addon.enabled,
+                                            onCheckedChange = { onToggleAddon(addon.manifestUrl, it) }
+                                        )
+                                        IconButton(onClick = { onRemoveAddon(addon.manifestUrl) }) {
+                                            Icon(Icons.Default.Delete, contentDescription = "Remove", tint = NuvioTextSecondary)
                                         }
                                     }
-                                    Switch(
-                                        checked = addon.enabled,
-                                        onCheckedChange = { onToggleAddon(addon.manifestUrl, it) }
-                                    )
-                                    IconButton(onClick = { onRemoveAddon(addon.manifestUrl) }) {
-                                        Icon(Icons.Default.Delete, contentDescription = "Remove", tint = NuvioTextSecondary)
+
+                                    if (addon.manifest.description.isNotBlank()) {
+                                        Text(
+                                            text = addon.manifest.description,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = NuvioTextSecondary
+                                        )
                                     }
-                                }
 
-                                if (addon.manifest.description.isNotBlank()) {
-                                    Text(
-                                        text = addon.manifest.description,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = NuvioTextSecondary
-                                    )
-                                }
-
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    addon.manifest.resourceNames().forEach { res ->
-                                        TagBadge(res.uppercase())
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        addon.manifest.resourceNames().forEach { res ->
+                                            TagBadge(res.uppercase())
+                                        }
                                     }
                                 }
                             }
@@ -326,7 +330,7 @@ fun AddonsScreen(
                     }
                 }
 
-                1 -> {
+                SourceInstallSection.CLOUDSTREAM -> {
                     if (csRepos.isEmpty()) {
                         item {
                             EmptySourcesCard("No CloudStream repositories added yet. Paste a CloudStream repository link or shortcode above.")
@@ -361,7 +365,7 @@ fun AddonsScreen(
                                             if (repo.description.isNotBlank()) {
                                                 Text(repo.description, style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary, maxLines = 2)
                                             }
-                                            Text("${plugins.size} plugins loaded", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                                            Text("${plugins.size} plugins available", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
                                         }
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             IconButton(onClick = { onRemoveCsRepo(repo.url) }) {
@@ -385,6 +389,9 @@ fun AddonsScreen(
                                                 val rawKey = plugin.internalName.ifBlank { plugin.name }
                                                 val safeKey = rawKey.trim().replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "plugin" }
                                                 val isInstalled = "$rawKey@$rTag" in installedCsIds || "$safeKey@$rTag" in installedCsIds
+                                                val isEnabled = isInstalled && ("$safeKey@$rTag" !in disabledCsPluginIds && "$rawKey@$rTag" !in disabledCsPluginIds)
+                                                val hasSettings = isInstalled && hasCsPluginSettings(plugin, repo.url)
+
                                                 Surface(
                                                     color = NuvioSurfaceElevated,
                                                     shape = RoundedCornerShape(12.dp),
@@ -400,7 +407,7 @@ fun AddonsScreen(
                                                                 text = "${plugin.name} v${plugin.version}",
                                                                 style = MaterialTheme.typography.bodyMedium,
                                                                 fontWeight = FontWeight.SemiBold,
-                                                                color = NuvioTextPrimary
+                                                                color = if (!isInstalled || isEnabled) NuvioTextPrimary else NuvioTextSecondary
                                                             )
                                                             val meta = listOfNotNull(
                                                                 plugin.language.takeIf { it.isNotBlank() },
@@ -411,8 +418,28 @@ fun AddonsScreen(
                                                             }
                                                         }
                                                         if (isInstalled) {
-                                                            OutlinedButton(onClick = { onUninstallCsPlugin(plugin, repo.url) }) {
-                                                                Text("Uninstall", fontSize = 12.sp)
+                                                            Row(
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                                            ) {
+                                                                if (hasSettings) {
+                                                                    IconButton(
+                                                                        onClick = { onOpenCsPluginSettings(plugin, repo.url, context) },
+                                                                        modifier = Modifier.size(34.dp)
+                                                                    ) {
+                                                                        Icon(Icons.Rounded.Settings, contentDescription = "Plugin Settings", tint = NuvioTextPrimary, modifier = Modifier.size(18.dp))
+                                                                    }
+                                                                }
+                                                                Switch(
+                                                                    checked = isEnabled,
+                                                                    onCheckedChange = { onToggleCsPluginEnabled(plugin, repo.url) }
+                                                                )
+                                                                IconButton(
+                                                                    onClick = { onUninstallCsPlugin(plugin, repo.url) },
+                                                                    modifier = Modifier.size(34.dp)
+                                                                ) {
+                                                                    Icon(Icons.Default.Delete, contentDescription = "Uninstall", tint = NuvioTextSecondary, modifier = Modifier.size(18.dp))
+                                                                }
                                                             }
                                                         } else {
                                                             Button(onClick = { onInstallCsPlugin(plugin, repo.url) }) {
@@ -432,10 +459,10 @@ fun AddonsScreen(
                     }
                 }
 
-                2 -> {
+                SourceInstallSection.JS_PLUGINS -> {
                     if (nuvioRepos.isEmpty()) {
                         item {
-                            EmptySourcesCard("No Nuvio JS repositories added yet. Paste a Nuvio manifest.json or GitHub repo link above.")
+                            EmptySourcesCard("No JS plugin repositories added yet. Paste a manifest.json or GitHub repo link above.")
                         }
                     } else {
                         items(nuvioRepos, key = { it.url }) { repo ->

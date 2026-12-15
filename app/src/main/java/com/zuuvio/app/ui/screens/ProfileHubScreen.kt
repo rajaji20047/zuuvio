@@ -100,6 +100,8 @@ fun ProfileHubScreen(
     onOpenProfilesManager: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAddons: () -> Unit,
+    onOpenCloudStream: () -> Unit = onOpenAddons,
+    onOpenPlugins: () -> Unit = onOpenAddons,
     onOpenLibrary: () -> Unit,
     onItemClick: (MediaItem) -> Unit,
     onResumeProgress: (WatchProgress) -> Unit,
@@ -309,6 +311,42 @@ fun ProfileHubScreen(
                             },
                             modifier = Modifier.weight(1f)
                         )
+                    }
+
+                    // Separated Sources Strip: Addons | CloudStream | JS Plugins
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            "Addons" to onOpenAddons,
+                            "CloudStream" to onOpenCloudStream,
+                            "JS Plugins" to onOpenPlugins
+                        ).forEach { (label, action) ->
+                            Surface(
+                                color = Color.White.copy(alpha = 0.06f),
+                                shape = CircleShape,
+                                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.12f)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        ZuuvioHaptics.perform(view, Haptic.CLICK)
+                                        action()
+                                    }
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = NuvioTextPrimary,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }

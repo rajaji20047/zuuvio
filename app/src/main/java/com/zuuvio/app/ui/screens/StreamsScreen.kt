@@ -1,9 +1,11 @@
 package com.zuuvio.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Tune
@@ -108,6 +111,8 @@ fun StreamsScreen(
     lastUsedStreamUrl: String?,
     lastUsedStreamAddon: String?,
     useExternalPlayer: Boolean,
+    pinnedAddons: Set<String> = emptySet(),
+    onTogglePinAddon: (String) -> Unit = {},
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onPlayStream: (StreamSource, Long) -> Unit,
@@ -135,8 +140,10 @@ fun StreamsScreen(
     var ruleHideCam by remember { mutableStateOf(true) }
     var ruleInstantOnly by remember { mutableStateOf(false) }
 
-    val addonNames = remember(state.streams) {
-        state.streams.map { it.addonName.ifBlank { "Source" } }.distinct()
+    val addonNames = remember(state.streams, pinnedAddons) {
+        state.streams.map { it.addonName.ifBlank { "Source" } }
+            .distinct()
+            .sortedByDescending { name -> pinnedAddons.any { it.equals(name, ignoreCase = true) } }
     }
     val bestDeviceStream = remember(state.streams) { state.streams.firstOrNull() }
 
@@ -148,7 +155,8 @@ fun StreamsScreen(
         ruleCodec,
         ruleLanguage,
         ruleHideCam,
-        ruleInstantOnly
+        ruleInstantOnly,
+        pinnedAddons
     ) {
         val base = state.streams.filter { stream ->
             val b = StreamRank.badges(stream)
@@ -160,7 +168,7 @@ fun StreamsScreen(
             val langOk = ruleLanguage == null || b.langTags.any { it.equals(ruleLanguage, ignoreCase = true) }
             addonOk && camOk && instantOk && resOk && codecOk && langOk
         }
-        when (sortMode) {
+        val sorted = when (sortMode) {
             StreamSortMode.BEST_MATCH -> base
             StreamSortMode.HIGHEST_QUALITY -> base.sortedWith(
                 compareByDescending<StreamSource> { it.resolvedQualityInt }
@@ -173,6 +181,11 @@ fun StreamsScreen(
                 }.thenByDescending { it.resolvedQualityInt }
             )
             StreamSortMode.MOST_SEEDERS -> base.sortedByDescending { StreamRank.seeders(it) }
+        }
+        if (pinnedAddons.isEmpty()) sorted
+        else sorted.sortedByDescending { stream ->
+            val addon = stream.addonName.ifBlank { "Source" }
+            pinnedAddons.any { it.equals(addon, ignoreCase = true) }
         }
     }
 
@@ -404,13 +417,19 @@ fun StreamsScreen(
                     }
 
                     items(addonNames, key = { "addon_$it" }) { addon ->
+                        val isPinned = pinnedAddons.any { it.equals(addon, ignoreCase = true) }
                         AddonPillChip(
                             label = addon,
                             selected = selectedAddon.equals(addon, ignoreCase = true),
+                            pinned = isPinned,
                             accent = accent,
                             onClick = {
                                 ZuuvioHaptics.perform(view, Haptic.CLICK)
                                 selectedAddon = if (selectedAddon.equals(addon, ignoreCase = true)) null else addon
+                            },
+                            onLongClick = {
+                                ZuuvioHaptics.perform(view, Haptic.CLICK)
+                                onTogglePinAddon(addon)
                             }
                         )
                     }
@@ -904,28 +923,48 @@ fun StreamsScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AddonPillChip(
     label: String,
     selected: Boolean,
+    pinned: Boolean = false,
     accent: Color,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null
 ) {
     Surface(
         shape = CircleShape,
         color = if (selected) accent else Color(0xFF18181D),
         border = BorderStroke(
             width = 1.dp,
-            color = if (selected) accent else Color.White.copy(alpha = 0.14f)
+            color = when {
+                selected -> accent
+                pinned -> accent.copy(alpha = 0.55f)
+                else -> Color.White.copy(alpha = 0.14f)
+            }
         ),
         modifier = Modifier
             .height(38.dp)
-            .clickable(onClick = onClick)
+            .clip(CircleShape)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 16.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.padding(horizontal = 14.dp)
         ) {
+            if (pinned) {
+                Icon(
+                    imageVector = Icons.Default.PushPin,
+                    contentDescription = "Pinned source",
+                    tint = if (selected) Color(0xFF0E0E12) else accent,
+                    modifier = Modifier.size(13.dp)
+                )
+            }
             Text(
                 text = label,
                 fontSize = 13.sp,

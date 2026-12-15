@@ -3,6 +3,7 @@ package com.zuuvio.app.ui.screens
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -198,6 +199,8 @@ fun SettingsScreen(
     onDisconnectTrakt: () -> Unit,
     onOpenProfiles: () -> Unit,
     onOpenAddons: () -> Unit,
+    onOpenCloudStream: () -> Unit = onOpenAddons,
+    onOpenPlugins: () -> Unit = onOpenAddons,
     onClearHistory: () -> Unit,
     onClearImageCache: (Context) -> Unit,
     onExportBackup: () -> Unit,
@@ -231,6 +234,7 @@ fun SettingsScreen(
     var showResetConfirm by remember { mutableStateOf(false) }
     var renamingRow by remember { mutableStateOf<CatalogRowConfig?>(null) }
     var showCustomAccentDialog by remember { mutableStateOf(false) }
+    var enhancedCategory by remember { mutableStateOf("All") }
     var debugRefreshTick by remember { mutableIntStateOf(0) }
 
     BackHandler(enabled = page != SettingsPage.ROOT || searchQuery.isNotBlank()) {
@@ -243,8 +247,7 @@ fun SettingsScreen(
 
     val searchIndex = remember {
         listOf(
-            SettingsSearchEntry("Account", "Account and sync status", "You", Icons.Rounded.AccountCircle, SettingsPage.ACCOUNT),
-            SettingsSearchEntry("Switch Profile", "Change to a different profile.", "You", Icons.Rounded.People, SettingsPage.ACCOUNT),
+            SettingsSearchEntry("Account", "Active profile, lock & sync status", "You", Icons.Rounded.AccountCircle, SettingsPage.ACCOUNT),
             SettingsSearchEntry("Theme & Accent", "Choose theme color swatch or custom hex", "Appearance - THEME", Icons.Rounded.Palette, SettingsPage.APPEARANCE),
             SettingsSearchEntry("AMOLED Black", "Use pure black backgrounds for OLED screens.", "Appearance - DISPLAY", Icons.Rounded.Palette, SettingsPage.APPEARANCE),
             SettingsSearchEntry("Dynamic background color", "Tint the home screen with a soft gradient built from the featured artwork's colours.", "Appearance - DISPLAY", Icons.Rounded.Palette, SettingsPage.APPEARANCE),
@@ -275,7 +278,11 @@ fun SettingsScreen(
             SettingsSearchEntry("Clear Metadata Cache", "Remove cached posters, genres and artwork, then fetch them again", "Advanced - CACHE", Icons.Rounded.CleaningServices, SettingsPage.ADVANCED),
             SettingsSearchEntry("Debug Logs", "View, copy, or clear in-app debug logs", "Advanced - DEBUGGING", Icons.Rounded.BugReport, SettingsPage.DEBUG_LOGS),
             SettingsSearchEntry("About & Licenses", "App info, open-source attributions and privacy notes", "System", Icons.Rounded.Info, SettingsPage.ABOUT),
-            SettingsSearchEntry("Enhanced", "Premium controls, homepage intelligence, backup and import.", "Enhanced", Icons.Rounded.AutoAwesome, SettingsPage.ENHANCED)
+            SettingsSearchEntry("Enhanced", "Smart Shelf Composer, Quiet Home, Volume Boost (200%), Player HUD & Diagnostics", "Enhanced", Icons.Rounded.AutoAwesome, SettingsPage.ENHANCED),
+            SettingsSearchEntry("Smart Shelf Composer", "Editorial 'Picked For You' shelf from library & history", "Enhanced - HOME", Icons.Rounded.AutoAwesome, SettingsPage.ENHANCED),
+            SettingsSearchEntry("Volume Boost (Up to 200%)", "Software audio loudness amplifier inside player", "Enhanced - PLAYER", Icons.Rounded.AutoAwesome, SettingsPage.ENHANCED),
+            SettingsSearchEntry("Player HUD & Hidden Buttons", "Status overlay, Next Episode button & hide lock/PiP/speed/resize", "Enhanced - PLAYER", Icons.Rounded.AutoAwesome, SettingsPage.ENHANCED),
+            SettingsSearchEntry("Background Stream Prefetch", "Pre-warm addons, CS3 & JS scrapers when opening details", "Enhanced - SYSTEM", Icons.Rounded.AutoAwesome, SettingsPage.ENHANCED)
         )
     }
 
@@ -571,16 +578,9 @@ fun SettingsScreen(
                                 description = buildString {
                                     append(if (activeProfile.isKids) "Kids profile" else "Active profile")
                                     if (activeProfile.isPinLocked) append(" • PIN protected")
-                                    append(" • $addonsCount active sources")
+                                    append(" • $addonsCount active sources · Tap to switch or manage PIN")
                                 },
                                 icon = Icons.Rounded.AccountCircle,
-                                onClick = onOpenProfiles
-                            )
-                            NuvioSettingsDivider(hasIcon = false)
-                            NuvioNavigationRow(
-                                title = "Switch Profile",
-                                description = "Change to a different profile or edit profile PIN.",
-                                icon = Icons.Rounded.People,
                                 onClick = onOpenProfiles
                             )
                             NuvioSettingsDivider()
@@ -591,13 +591,6 @@ fun SettingsScreen(
                                 } else "Not connected",
                                 icon = Icons.Rounded.Sync,
                                 onClick = { page = SettingsPage.TRACKING }
-                            )
-                            NuvioSettingsDivider()
-                            NuvioNavigationRow(
-                                title = "Export Backup JSON",
-                                description = "Save profiles, addons, library & settings locally",
-                                icon = Icons.Rounded.Backup,
-                                onClick = onExportBackup
                             )
                         }
                     }
@@ -745,20 +738,6 @@ fun SettingsScreen(
                                 title = "Poster Card Style",
                                 description = "Tune card width and corner radius.",
                                 onClick = { page = SettingsPage.POSTER_CUSTOMIZATION }
-                            )
-                            NuvioSettingsDivider(hasIcon = false)
-                            NuvioSwitchRow(
-                                title = "Dynamic background color",
-                                description = "Tint the home screen with a soft gradient built from the featured artwork's colours.",
-                                checked = settings.dynamicArtworkBackground,
-                                onCheckedChange = { onSaveSettings(settings.copy(dynamicArtworkBackground = it)) }
-                            )
-                            NuvioSettingsDivider(hasIcon = false)
-                            NuvioSwitchRow(
-                                title = "Catalog accent underline",
-                                description = "Show a small accent-colored bar under each catalog title on the home screen, matching your theme.",
-                                checked = settings.showCatalogAccent,
-                                onCheckedChange = { onSaveSettings(settings.copy(showCatalogAccent = it)) }
                             )
                         }
                     }
@@ -1044,20 +1023,6 @@ fun SettingsScreen(
                                 onCheckedChange = { onSaveSettings(settings.copy(autoSortStreamsByQuality = it)) }
                             )
                             NuvioSettingsDivider(hasIcon = false)
-                            NuvioSwitchRow(
-                                title = "Auto-resolve Best Stream",
-                                description = "Automatically probe and play the best working link when starting playback",
-                                checked = settings.autoResolveBestStream,
-                                onCheckedChange = { onSaveSettings(settings.copy(autoResolveBestStream = it)) }
-                            )
-                            NuvioSettingsDivider(hasIcon = false)
-                            NuvioSwitchRow(
-                                title = "Auto-failover on Playback Error",
-                                description = "Try next healthy stream automatically if current link fails",
-                                checked = settings.autoFailoverStream,
-                                onCheckedChange = { onSaveSettings(settings.copy(autoFailoverStream = it)) }
-                            )
-                            NuvioSettingsDivider(hasIcon = false)
                             NuvioChipGroupRow(
                                 title = "Preferred Quality Cap",
                                 description = "Prefer or cap streams above selected resolution",
@@ -1134,20 +1099,20 @@ fun SettingsScreen(
                         NuvioSettingsGroup {
                             NuvioNavigationRow(
                                 title = "Addons",
-                                description = "Install, remove, refresh, and sort your content sources.",
+                                description = "Install, remove, refresh, and sort Stremio HTTP addons.",
                                 onClick = onOpenAddons
                             )
                             NuvioSettingsDivider(hasIcon = false)
                             NuvioNavigationRow(
                                 title = "Plugins",
-                                description = "Install JavaScript scraper repositories and test providers internally.",
-                                onClick = onOpenAddons
+                                description = "Install JavaScript scraper repositories separately.",
+                                onClick = onOpenPlugins
                             )
                             NuvioSettingsDivider(hasIcon = false)
                             NuvioNavigationRow(
                                 title = "CloudStream",
-                                description = "Install CloudStream CS3 repositories, search providers, and manage CloudStream sources.",
-                                onClick = onOpenAddons
+                                description = "Install CloudStream (.cs3) repositories & toggle plugins separately.",
+                                onClick = onOpenCloudStream
                             )
                             NuvioSettingsDivider(hasIcon = false)
                             NuvioNavigationRow(
@@ -1980,39 +1945,232 @@ fun SettingsScreen(
             }
 
             // =========================================================================
-            // ENHANCED PAGE
+            // ENHANCED PAGE (Nuvio Enhanced Controls + Diagnostics)
             // =========================================================================
             if (page == SettingsPage.ENHANCED) {
-                item {
-                    NuvioSettingsSection(title = "ZUUVIO ENHANCED") {
-                        NuvioSettingsGroup {
-                            NuvioSwitchRow(
-                                title = "Dynamic background color",
-                                description = "Tint the home screen with a soft gradient built from the featured artwork's colours.",
-                                checked = settings.dynamicArtworkBackground,
-                                onCheckedChange = { onSaveSettings(settings.copy(dynamicArtworkBackground = it)) }
+                item(key = "enhanced_tabs") {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf("All", "Home", "Player", "System").forEach { tab ->
+                            val selected = enhancedCategory == tab
+                            FilterChip(
+                                selected = selected,
+                                onClick = { enhancedCategory = tab },
+                                shape = CircleShape,
+                                label = {
+                                    Text(
+                                        text = tab,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = accent,
+                                    selectedLabelColor = Color.Black
+                                )
                             )
-                            NuvioSettingsDivider(hasIcon = false)
-                            NuvioSwitchRow(
-                                title = "Catalog accent underline",
-                                description = "Show a small accent-colored bar under each catalog title on the home screen, matching your theme.",
-                                checked = settings.showCatalogAccent,
-                                onCheckedChange = { onSaveSettings(settings.copy(showCatalogAccent = it)) }
-                            )
-                            NuvioSettingsDivider(hasIcon = false)
-                            NuvioNavigationRow(
-                                title = "Poster Card Style",
-                                description = "Customize poster dimensions, corner radius & live preview",
-                                icon = Icons.Rounded.RoundedCorner,
-                                onClick = { page = SettingsPage.POSTER_CUSTOMIZATION }
-                            )
-                            NuvioSettingsDivider()
-                            NuvioNavigationRow(
-                                title = "Export / Import Backup",
-                                description = "Save or restore full configuration backup JSON",
-                                icon = Icons.Rounded.Backup,
-                                onClick = onExportBackup
-                            )
+                        }
+                    }
+                }
+
+                if (enhancedCategory == "All" || enhancedCategory == "Home") {
+                    item(key = "enhanced_home") {
+                        NuvioSettingsSection(title = "HOME & DETAILS INTELLIGENCE") {
+                            NuvioSettingsGroup {
+                                NuvioSwitchRow(
+                                    title = "Smart Shelf Composer",
+                                    description = "Curate an editorial 'Picked For You' shelf from your watchlist and history.",
+                                    checked = settings.smartShelvesEnabled,
+                                    onCheckedChange = { onSaveSettings(settings.copy(smartShelvesEnabled = it)) }
+                                )
+                                NuvioSettingsDivider(hasIcon = false)
+                                NuvioSwitchRow(
+                                    title = "Quiet Home Mode",
+                                    description = "Keep the Home feed calm by hiding promotional release badges.",
+                                    checked = settings.quietHomeMode,
+                                    onCheckedChange = { onSaveSettings(settings.copy(quietHomeMode = it)) }
+                                )
+                                NuvioSettingsDivider(hasIcon = false)
+                                NuvioSwitchRow(
+                                    title = "Continue Watching 'Ready' Badge",
+                                    description = "Display a quick-resume 'Ready' pill on Continue Watching cards.",
+                                    checked = settings.showCwReadyBadge,
+                                    onCheckedChange = { onSaveSettings(settings.copy(showCwReadyBadge = it)) }
+                                )
+                                NuvioSettingsDivider(hasIcon = false)
+                                NuvioSwitchRow(
+                                    title = "Hero Artwork: Prefer Backdrop",
+                                    description = "Show landscape backdrops instead of vertical posters in Hero spotlight.",
+                                    checked = settings.heroArtworkBackdrop,
+                                    onCheckedChange = { onSaveSettings(settings.copy(heroArtworkBackdrop = it)) }
+                                )
+                                NuvioSettingsDivider(hasIcon = false)
+                                NuvioSwitchRow(
+                                    title = "Compact Hero Metadata",
+                                    description = "Show concise single-line metadata without long plot text in Hero banner.",
+                                    checked = settings.heroCompactMetadata,
+                                    onCheckedChange = { onSaveSettings(settings.copy(heroCompactMetadata = it)) }
+                                )
+                                NuvioSettingsDivider(hasIcon = false)
+                                NuvioSwitchRow(
+                                    title = "Hero Details Button",
+                                    description = "Show the info/details icon button next to Play in Hero spotlight.",
+                                    checked = settings.showHeroDetailsButton,
+                                    onCheckedChange = { onSaveSettings(settings.copy(showHeroDetailsButton = it)) }
+                                )
+                                NuvioSettingsDivider(hasIcon = false)
+                                NuvioSwitchRow(
+                                    title = "Compact Episode Grid by Default",
+                                    description = "Default TV series details to compact numbered episode tiles.",
+                                    checked = settings.episodeCardsCompact,
+                                    onCheckedChange = { onSaveSettings(settings.copy(episodeCardsCompact = it)) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (enhancedCategory == "All" || enhancedCategory == "Player") {
+                    item(key = "enhanced_player") {
+                        NuvioSettingsSection(title = "PLAYER HUD & AUDIO BOOST") {
+                            NuvioSettingsGroup {
+                                NuvioSwitchRow(
+                                    title = "Volume Boost (Up to 200%)",
+                                    description = "Boost quiet streams beyond 100% using Android LoudnessEnhancer.",
+                                    checked = settings.volumeBoostEnabled,
+                                    onCheckedChange = { onSaveSettings(settings.copy(volumeBoostEnabled = it)) }
+                                )
+                                NuvioSettingsDivider(hasIcon = false)
+                                NuvioSwitchRow(
+                                    title = "Player Status Overlay",
+                                    description = "Show playback buffer / active link status chip inside player controls.",
+                                    checked = settings.showPlayerStatusOverlay,
+                                    onCheckedChange = { onSaveSettings(settings.copy(showPlayerStatusOverlay = it)) }
+                                )
+                                NuvioSettingsDivider(hasIcon = false)
+                                NuvioSwitchRow(
+                                    title = "Next Episode Button",
+                                    description = "Show a quick Next Episode skip control during series playback.",
+                                    checked = settings.showNextEpisodeButton,
+                                    onCheckedChange = { onSaveSettings(settings.copy(showNextEpisodeButton = it)) }
+                                )
+                                NuvioSettingsDivider(hasIcon = false)
+                                NuvioSwitchRow(
+                                    title = "Hide Torrent Peer Stats",
+                                    description = "Keep torrent speed and seeders pill hidden inside the player overlay.",
+                                    checked = settings.hideTorrentStats,
+                                    onCheckedChange = { onSaveSettings(settings.copy(hideTorrentStats = it)) }
+                                )
+                                NuvioSettingsDivider(hasIcon = false)
+                                NuvioSwitchRow(
+                                    title = "Hide Lock Screen Button",
+                                    description = "Remove lock-controls toggle from the player HUD.",
+                                    checked = settings.hidePlayerLockButton,
+                                    onCheckedChange = { onSaveSettings(settings.copy(hidePlayerLockButton = it)) }
+                                )
+                                NuvioSettingsDivider(hasIcon = false)
+                                NuvioSwitchRow(
+                                    title = "Hide Picture-in-Picture Button",
+                                    description = "Remove PiP trigger from the player HUD.",
+                                    checked = settings.hidePlayerPipButton,
+                                    onCheckedChange = { onSaveSettings(settings.copy(hidePlayerPipButton = it)) }
+                                )
+                                NuvioSettingsDivider(hasIcon = false)
+                                NuvioSwitchRow(
+                                    title = "Hide External Player Button",
+                                    description = "Remove Open External Player trigger from the player HUD.",
+                                    checked = settings.hidePlayerExternalButton,
+                                    onCheckedChange = { onSaveSettings(settings.copy(hidePlayerExternalButton = it)) }
+                                )
+                                NuvioSettingsDivider(hasIcon = false)
+                                NuvioSwitchRow(
+                                    title = "Hide Resize Mode Button",
+                                    description = "Remove Fit / Fill / Zoom button from the player HUD.",
+                                    checked = settings.hidePlayerResizeButton,
+                                    onCheckedChange = { onSaveSettings(settings.copy(hidePlayerResizeButton = it)) }
+                                )
+                                NuvioSettingsDivider(hasIcon = false)
+                                NuvioSwitchRow(
+                                    title = "Hide Playback Speed Button",
+                                    description = "Remove speed selector pill from the player HUD.",
+                                    checked = settings.hidePlayerSpeedButton,
+                                    onCheckedChange = { onSaveSettings(settings.copy(hidePlayerSpeedButton = it)) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (enhancedCategory == "All" || enhancedCategory == "System") {
+                    item(key = "enhanced_system") {
+                        NuvioSettingsSection(title = "STREAMS, SYSTEM & DIAGNOSTICS") {
+                            NuvioSettingsGroup {
+                                NuvioSwitchRow(
+                                    title = "Background Stream Prefetch",
+                                    description = "Pre-warm addon, CloudStream & JS streams automatically on opening details.",
+                                    checked = settings.backgroundStreamPrefetchEnabled,
+                                    onCheckedChange = { onSaveSettings(settings.copy(backgroundStreamPrefetchEnabled = it)) }
+                                )
+                                NuvioSettingsDivider(hasIcon = false)
+                                NuvioSwitchRow(
+                                    title = "Show System Status Bar",
+                                    description = "Keep clock & battery bar visible outside full-screen player.",
+                                    checked = settings.statusBarVisible,
+                                    onCheckedChange = { onSaveSettings(settings.copy(statusBarVisible = it)) }
+                                )
+                                NuvioSettingsDivider(hasIcon = false)
+                                NuvioNavigationRow(
+                                    title = "Pinned Stream Sources (${settings.pinnedStreamAddons.size})",
+                                    description = if (settings.pinnedStreamAddons.isEmpty()) {
+                                        "Long-press any source pill on Streams screen to pin it first"
+                                    } else {
+                                        "${settings.pinnedStreamAddons.joinToString(", ")} · Tap to clear all pins"
+                                    },
+                                    icon = Icons.Rounded.PushPin,
+                                    onClick = {
+                                        if (settings.pinnedStreamAddons.isNotEmpty()) {
+                                            onSaveSettings(settings.copy(pinnedStreamAddons = emptySet()))
+                                        }
+                                    }
+                                )
+                                NuvioSettingsDivider()
+                                NuvioNavigationRow(
+                                    title = "Copy Current Diagnostics",
+                                    description = "Copy Android ABI, profile, addons, disabled CS3 & Enhanced snapshot",
+                                    icon = Icons.Rounded.ContentCopy,
+                                    onClick = {
+                                        val diag = buildString {
+                                            appendLine("Zuuvio Diagnostics")
+                                            appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
+                                            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
+                                            appendLine("ABIs: ${Build.SUPPORTED_ABIS.joinToString(", ")}")
+                                            appendLine("Profile: ${activeProfile.name} (kids=${activeProfile.isKids})")
+                                            appendLine("Active Sources: $addonsCount")
+                                            appendLine("Disabled CS3 Plugins: ${settings.disabledCsPluginIds.size}")
+                                            appendLine("Pinned Stream Addons: ${settings.pinnedStreamAddons.joinToString()}")
+                                            appendLine("Prefetch: ${settings.backgroundStreamPrefetchEnabled}, VolumeBoost: ${settings.volumeBoostEnabled}")
+                                        }
+                                        clipboard.setText(AnnotatedString(diag))
+                                    }
+                                )
+                                NuvioSettingsDivider()
+                                NuvioNavigationRow(
+                                    title = "Copy Last Crash Report",
+                                    description = CrashGuard.lastError?.lineSequence()?.firstOrNull()?.take(70)
+                                        ?: "No crash recorded in current session · Tap to copy recent logs",
+                                    icon = Icons.Rounded.BugReport,
+                                    onClick = {
+                                        val report = buildString {
+                                            appendLine("=== LAST ERROR ===")
+                                            appendLine(CrashGuard.lastError ?: "None")
+                                            appendLine("\n=== RECENT LOGS ===")
+                                            appendLine(CrashGuard.getLogs().takeLast(60).joinToString("\n").ifBlank { "Empty" })
+                                        }
+                                        clipboard.setText(AnnotatedString(report))
+                                    }
+                                )
+                            }
                         }
                     }
                 }

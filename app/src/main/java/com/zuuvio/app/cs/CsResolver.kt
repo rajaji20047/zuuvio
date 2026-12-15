@@ -41,22 +41,28 @@ object CsResolver {
     private val MOVIE = setOf("Movie", "Cartoon", "Documentary", "Others")
     private val SERIES = setOf("TvSeries", "Cartoon", "AsianDrama", "Documentary", "Others")
 
-    private const val SEARCH_MS = 8_000L
-    private const val LOAD_MS = 15_000L
-    private const val LINKS_MS = 18_000L
+    private const val SEARCH_MS = 16_000L
+    private const val LOAD_MS = 22_000L
+    private const val LINKS_MS = 28_000L
     private const val UA = "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36"
 
-    fun sourcesFor(host: CsHost, q: CsQuery): List<MainAPI> {
+    fun sourcesFor(host: CsHost, q: CsQuery, disabledPluginKeys: Set<String> = emptySet()): List<MainAPI> {
         val wanted = if (q.kind == "movie") MOVIE else SERIES
-        return host.apis().filter { api -> api.supportedTypes.any { it.name in wanted } }
+        return host.apis().filter { api ->
+            val sp = api.sourcePlugin.orEmpty()
+            val pluginKey = sp.split('@').let { parts ->
+                if (parts.size >= 3) "${parts[0]}@${parts[2]}" else sp
+            }
+            pluginKey !in disabledPluginKeys && (api.supportedTypes.isEmpty() || api.supportedTypes.any { it.name in wanted })
+        }
     }
 
     private fun keyOf(api: MainAPI) = "CloudStream · ${api.name}"
 
-    fun streams(host: CsHost, q: CsQuery): Flow<List<StreamSource>> = channelFlow {
+    fun streams(host: CsHost, q: CsQuery, disabledPluginKeys: Set<String> = emptySet()): Flow<List<StreamSource>> = channelFlow {
         host.ensureLoaded()
         val gate = Semaphore(8)
-        val all = sourcesFor(host, q)
+        val all = sourcesFor(host, q, disabledPluginKeys)
         val live = all.filterNot { SourceHealth.isSkippable(keyOf(it)) }.ifEmpty { all }
         CfClearance.searchDepth.incrementAndGet()
         try {
@@ -124,7 +130,7 @@ object CsResolver {
             ask { api.search(q.name) } ?: ask { api.search(q.name, 1)?.items } ?: ask { api.quickSearch(q.name) }
         }.orEmpty()
         if (!answered && threw) throw IllegalStateException("${api.name} could not search")
-        return res.map { it to score(it, q) }.filter { it.second >= 0.8 }.maxByOrNull { it.second }?.first
+        return res.map { it to score(it, q) }.filter { it.second >= 0.45 }.maxByOrNull { it.second }?.first
     }
 
     private fun norm(s: String) =
@@ -143,15 +149,17 @@ object CsResolver {
         var s = when {
             a == b -> 1.0
             a.startsWith(b) || b.startsWith(a) -> 0.85
+            a.contains(b) || b.contains(a) -> 0.72
             else -> {
-                val ta = a.split(' ').toSet()
-                val tb = b.split(' ').toSet()
-                ta.intersect(tb).size.toDouble() / ta.union(tb).size
+                val ta = a.split(' ').filter { it.length > 1 }.toSet()
+                val tb = b.split(' ').filter { it.length > 1 }.toSet()
+                if (ta.isEmpty() || tb.isEmpty()) 0.0
+                else ta.intersect(tb).size.toDouble() / tb.size.coerceAtLeast(1)
             }
         }
         val y = yearOf(r)
         if (y != null && q.year != null) {
-            if (y == q.year) s += 0.05 else if (kotlin.math.abs(y - q.year) > 1 && q.kind == "movie") s -= 0.3
+            if (y == q.year) s += 0.08 else if (kotlin.math.abs(y - q.year) > 1 && q.kind == "movie") s -= 0.2
         }
         return s
     }

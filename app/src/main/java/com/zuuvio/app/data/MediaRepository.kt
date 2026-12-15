@@ -267,7 +267,7 @@ class MediaRepository(
 
         val csJob = async {
             runCatching {
-                CsResolver.streams(csHost, csQuery).toList().flatten()
+                CsResolver.streams(csHost, csQuery, settings.disabledCsPluginIds).toList().flatten()
             }.getOrDefault(emptyList())
         }
 
@@ -390,6 +390,13 @@ class MediaRepository(
     }
 
     fun uninstallCsPlugin(plugin: CsPluginInfo, repoUrl: String) = csHost.uninstall(plugin, repoUrl)
+
+    fun csPluginKey(plugin: CsPluginInfo, repoUrl: String): String = csHost.keyFor(plugin, repoUrl)
+
+    fun hasCsPluginSettings(plugin: CsPluginInfo, repoUrl: String): Boolean = csHost.hasSettings(plugin, repoUrl)
+
+    fun openCsPluginSettings(plugin: CsPluginInfo, repoUrl: String, context: android.content.Context): Boolean =
+        csHost.openPluginSettings(plugin, repoUrl, context)
 
     suspend fun resolveNuvioRepo(input: String): Result<InstalledNuvioRepo> = runCatching {
         NuvioRepos.resolve(input)

@@ -66,10 +66,14 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -97,6 +101,7 @@ import com.zuuvio.app.ui.screens.ProfileHubScreen
 import com.zuuvio.app.ui.screens.ProfilePickerScreen
 import com.zuuvio.app.ui.screens.SearchScreen
 import com.zuuvio.app.ui.screens.SettingsScreen
+import com.zuuvio.app.ui.screens.SourceInstallSection
 import com.zuuvio.app.ui.screens.StreamsScreen
 import com.zuuvio.app.ui.theme.LocalHaze
 import com.zuuvio.app.ui.theme.NuvioBg
@@ -116,6 +121,8 @@ private sealed class AppRoute(val route: String, val label: String, val icon: Im
     data object ProfileHub : AppRoute("profile_hub", "Profile", Icons.Default.Settings)
     data object Settings : AppRoute("settings", "Settings", Icons.Default.Settings)
     data object Addons : AppRoute("addons", "Addons")
+    data object CloudStream : AppRoute("cloudstream", "CloudStream")
+    data object Plugins : AppRoute("plugins", "Plugins")
     data object Detail : AppRoute("detail", "Detail")
     data object Streams : AppRoute("streams", "Streams")
     data object Catalog : AppRoute("catalog", "Catalog")
@@ -190,6 +197,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun NuvioAppRoot(vm: MainViewModel) {
     val context = LocalContext.current
+    val view = LocalView.current
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -235,6 +243,22 @@ private fun NuvioAppRoot(vm: MainViewModel) {
 
     LaunchedEffect(currentRoute) {
         navBarCollapsed = false
+    }
+
+    LaunchedEffect(settings.statusBarVisible, currentRoute) {
+        if (currentRoute != AppRoute.Player.route) {
+            val activity = context as? Activity
+            if (activity != null) {
+                val controller = WindowCompat.getInsetsController(activity.window, view)
+                controller.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (settings.statusBarVisible) {
+                    controller.show(WindowInsetsCompat.Type.statusBars())
+                } else {
+                    controller.hide(WindowInsetsCompat.Type.statusBars())
+                }
+            }
+        }
     }
 
     val barCollapseConnection = remember {
@@ -403,6 +427,8 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                     onOpenProfilesManager = { navController.navigate(AppRoute.Profiles.route) },
                     onOpenSettings = { navController.navigate(AppRoute.Settings.route) },
                     onOpenAddons = { navController.navigate(AppRoute.Addons.route) },
+                    onOpenCloudStream = { navController.navigate(AppRoute.CloudStream.route) },
+                    onOpenPlugins = { navController.navigate(AppRoute.Plugins.route) },
                     onOpenLibrary = {
                         navController.navigate(AppRoute.Library.route) {
                             popUpTo(navController.graph.findStartDestination().id) { saveState = true }
@@ -438,6 +464,8 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                     onDisconnectTrakt = vm::disconnectTrakt,
                     onOpenProfiles = { navController.navigate(AppRoute.Profiles.route) },
                     onOpenAddons = { navController.navigate(AppRoute.Addons.route) },
+                    onOpenCloudStream = { navController.navigate(AppRoute.CloudStream.route) },
+                    onOpenPlugins = { navController.navigate(AppRoute.Plugins.route) },
                     onClearHistory = vm::clearWatchHistory,
                     onClearImageCache = vm::clearImageCache,
                     onExportBackup = vm::exportBackup,
@@ -467,32 +495,43 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                 )
             }
 
-            composable(AppRoute.Addons.route) {
-                AddonsScreen(
-                    addons = addons,
-                    statusMessage = addonMessage,
-                    onBack = { navController.popBackStack() },
-                    onInstallAddon = vm::installAddon,
-                    onToggleAddon = vm::toggleAddon,
-                    onRemoveAddon = vm::removeAddon,
-                    csRepos = csRepos,
-                    csPluginsByRepo = csPluginsByRepo,
-                    installedCsIds = installedCsIds,
-                    nuvioRepos = nuvioRepos,
-                    nuvioScrapersByRepo = nuvioScrapersByRepo,
-                    installedNuvioIds = installedNuvioIds,
-                    onInstallCsRepo = vm::installCsRepo,
-                    onLoadCsRepoPlugins = vm::loadCsRepoPlugins,
-                    onRemoveCsRepo = vm::removeCsRepo,
-                    onInstallCsPlugin = vm::installCsPlugin,
-                    onUninstallCsPlugin = vm::uninstallCsPlugin,
-                    onInstallNuvioRepo = vm::installNuvioRepo,
-                    onLoadNuvioRepoScrapers = vm::loadNuvioRepoScrapers,
-                    onRemoveNuvioRepo = vm::removeNuvioRepo,
-                    onInstallNuvioScraper = vm::installNuvioScraper,
-                    onUninstallNuvioScraper = vm::uninstallNuvioScraper,
-                    onClearCloudflareCookies = vm::clearCloudflareCookies
-                )
+            listOf(
+                AppRoute.Addons to SourceInstallSection.ADDONS,
+                AppRoute.CloudStream to SourceInstallSection.CLOUDSTREAM,
+                AppRoute.Plugins to SourceInstallSection.JS_PLUGINS
+            ).forEach { (routeObj, section) ->
+                composable(routeObj.route) {
+                    AddonsScreen(
+                        section = section,
+                        addons = addons,
+                        statusMessage = addonMessage,
+                        onBack = { navController.popBackStack() },
+                        onInstallAddon = vm::installAddon,
+                        onToggleAddon = vm::toggleAddon,
+                        onRemoveAddon = vm::removeAddon,
+                        csRepos = csRepos,
+                        csPluginsByRepo = csPluginsByRepo,
+                        installedCsIds = installedCsIds,
+                        disabledCsPluginIds = settings.disabledCsPluginIds,
+                        nuvioRepos = nuvioRepos,
+                        nuvioScrapersByRepo = nuvioScrapersByRepo,
+                        installedNuvioIds = installedNuvioIds,
+                        onInstallCsRepo = vm::installCsRepo,
+                        onLoadCsRepoPlugins = vm::loadCsRepoPlugins,
+                        onRemoveCsRepo = vm::removeCsRepo,
+                        onInstallCsPlugin = vm::installCsPlugin,
+                        onUninstallCsPlugin = vm::uninstallCsPlugin,
+                        onToggleCsPluginEnabled = vm::toggleCsPluginEnabled,
+                        hasCsPluginSettings = vm::hasCsPluginSettings,
+                        onOpenCsPluginSettings = vm::openCsPluginSettings,
+                        onInstallNuvioRepo = vm::installNuvioRepo,
+                        onLoadNuvioRepoScrapers = vm::loadNuvioRepoScrapers,
+                        onRemoveNuvioRepo = vm::removeNuvioRepo,
+                        onInstallNuvioScraper = vm::installNuvioScraper,
+                        onUninstallNuvioScraper = vm::uninstallNuvioScraper,
+                        onClearCloudflareCookies = vm::clearCloudflareCookies
+                    )
+                }
             }
 
             composable(AppRoute.Catalog.route) {
@@ -538,6 +577,7 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                     collections = library.collections,
                     useExternalPlayer = settings.useExternalPlayer,
                     showCastRow = settings.showCastRow,
+                    defaultCompactEpisodes = settings.episodeCardsCompact,
                     onBack = { navController.popBackStack() },
                     onToggleWatchlist = vm::toggleWatchlist,
                     onToggleWatched = { id -> vm.toggleWatched(id) },
@@ -596,6 +636,8 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                     lastUsedStreamUrl = lastUsedStreamUrl,
                     lastUsedStreamAddon = lastUsedStreamAddon,
                     useExternalPlayer = settings.useExternalPlayer,
+                    pinnedAddons = settings.pinnedStreamAddons,
+                    onTogglePinAddon = vm::togglePinnedStreamAddon,
                     onBack = { navController.popBackStack() },
                     onRefresh = vm::refreshCurrentStreams,
                     onPlayStream = { stream, positionMs ->

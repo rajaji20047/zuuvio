@@ -501,6 +501,9 @@ fun HeroSpotlightCarousel(
     showNewSoonTags: Boolean = true,
     showHeroOverview: Boolean = true,
     showRatingBadges: Boolean = true,
+    preferBackdrop: Boolean = true,
+    compactMetadata: Boolean = false,
+    showDetailsButton: Boolean = true,
     heroHeight: Dp = 520.dp
 ) {
     if (items.isEmpty()) return
@@ -529,7 +532,7 @@ fun HeroSpotlightCarousel(
             modifier = Modifier.fillMaxSize()
         ) { page ->
             val item = items[page]
-            val heroUrl = item.backdropUrl ?: item.posterUrl
+            val heroUrl = if (preferBackdrop) (item.backdropUrl ?: item.posterUrl) else (item.posterUrl ?: item.backdropUrl)
             val saved = isSaved(item)
             val statusBadge = if (showNewSoonTags) resolveReleaseTag(item.year) else null
 
@@ -630,14 +633,14 @@ fun HeroSpotlightCarousel(
                     Text(
                         text = item.title,
                         color = Color.White,
-                        fontSize = 29.sp,
-                        lineHeight = 33.sp,
+                        fontSize = if (compactMetadata) 25.sp else 29.sp,
+                        lineHeight = if (compactMetadata) 29.sp else 33.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
 
-                    if (showHeroOverview && item.overview.isNotBlank()) {
+                    if (showHeroOverview && !compactMetadata && item.overview.isNotBlank()) {
                         Text(
                             text = item.overview,
                             style = MaterialTheme.typography.bodySmall,
@@ -656,6 +659,7 @@ fun HeroSpotlightCarousel(
                         animationSpec = tween(200, easing = FastOutSlowInEasing),
                         label = "heroExpand"
                     )
+                    if (showDetailsButton) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -742,6 +746,7 @@ fun HeroSpotlightCarousel(
                                     .graphicsLayer { rotationZ = 90f * expandFrac }
                             )
                         }
+                    }
                     }
                 }
             }
@@ -988,6 +993,8 @@ fun MediaPosterCard(
 @Composable
 fun ContinueWatchingRow(
     items: List<WatchProgress>,
+    showReadyBadge: Boolean = true,
+    showAccentBar: Boolean = true,
     onResume: (WatchProgress) -> Unit,
     onRemove: (WatchProgress) -> Unit
 ) {
@@ -996,7 +1003,7 @@ fun ContinueWatchingRow(
     val view = LocalView.current
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ReikaiSectionHeader(title = "Continue watching")
+        ReikaiSectionHeader(title = "Continue watching", showAccentBar = showAccentBar)
 
         LazyRow(
             contentPadding = PaddingValues(horizontal = 20.dp),
@@ -1075,6 +1082,23 @@ fun ContinueWatchingRow(
                                 tint = Color.White,
                                 modifier = Modifier.size(24.dp)
                             )
+                        }
+                        if (showReadyBadge && !prog.streamUrl.isNullOrBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(7.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0xFF10B981))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "READY",
+                                    color = Color.Black,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
                         }
                         LinearProgressIndicator(
                             progress = { fraction },

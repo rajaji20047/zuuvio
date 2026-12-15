@@ -105,6 +105,9 @@ fun HomeScreen(
                             showNewSoonTags = settings.showNewSoonTags,
                             showHeroOverview = settings.showHeroOverview,
                             showRatingBadges = settings.showRatingBadges,
+                            preferBackdrop = settings.heroArtworkBackdrop,
+                            compactMetadata = settings.heroCompactMetadata,
+                            showDetailsButton = settings.showHeroDetailsButton,
                             heroHeight = if (settings.heroStyle == HeroStyle.CARD) 420.dp else 490.dp
                         )
                     }
@@ -122,66 +125,42 @@ fun HomeScreen(
                     item(key = "continue_watching") {
                         ContinueWatchingRow(
                             items = library.continueWatching,
+                            showReadyBadge = settings.showCwReadyBadge,
+                            showAccentBar = settings.showCatalogAccent,
                             onResume = onResumeProgress,
                             onRemove = onProgressLongClick
                         )
                     }
                 }
 
-                // Reikai Discovery: Browse by Language
-                if (onOpenLanguageFeed != null && DiscoveryFeeds.languages.isNotEmpty()) {
-                    item(key = "browse_languages") {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            ReikaiSectionHeader(
-                                title = "Explore by language",
-                                showAccentBar = settings.showCatalogAccent
+                // Enhanced Smart Shelf (only when enabled & Quiet Home Mode is off)
+                if (settings.smartShelvesEnabled && !settings.quietHomeMode && library.watchlist.isNotEmpty()) {
+                    val smartItems = (library.watchlist.reversed() + rows.flatMap { it.items })
+                        .distinctBy { it.id }
+                        .take(12)
+                    if (smartItems.isNotEmpty()) {
+                        item(key = "smart_shelf") {
+                            MediaPosterRow(
+                                title = "Picked For You",
+                                subtitle = null,
+                                items = smartItems,
+                                watchedIds = watchedIds,
+                                showTitleUnderPoster = !settings.hideCardLabels,
+                                showNewSoonTags = settings.showNewSoonTags,
+                                showRatingBadges = settings.showRatingBadges,
+                                showCatalogAccent = settings.showCatalogAccent,
+                                posterWidthDp = settings.posterWidthDp,
+                                posterCornerRadiusDp = settings.posterCornerRadiusDp,
+                                isLandscape = settings.cardStyle == CardStyle.LANDSCAPE,
+                                onItemClick = onItemClick,
+                                onItemLongClick = onItemLongClick,
+                                onSeeAll = null
                             )
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 20.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                items(DiscoveryFeeds.languages, key = { it.code }) { lang ->
-                                    Surface(
-                                        color = NuvioSurface,
-                                        shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .border(0.75.dp, NuvioBorder, RoundedCornerShape(14.dp))
-                                            .clickable { onOpenLanguageFeed(lang) }
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(7.dp)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(CircleShape)
-                                                    .background(accent.copy(alpha = 0.16f))
-                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                                            ) {
-                                                Text(
-                                                    text = lang.code.uppercase(),
-                                                    color = accent,
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.ExtraBold
-                                                )
-                                            }
-                                            Text(
-                                                text = lang.name,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = NuvioTextPrimary,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                        }
-                                    }
-                                }
-                            }
                         }
                     }
                 }
 
-                // Managed Catalog Rows (movies, series, live, custom catalogs; Anime/Manga excluded)
+                // Managed Catalog Rows (movies, series, live, custom catalogs)
                 items(
                     items = rows,
                     key = { "${it.id}_${it.sourceLabel}" }
@@ -202,41 +181,6 @@ fun HomeScreen(
                         onItemLongClick = onItemLongClick,
                         onSeeAll = { onOpenCatalogRow(row) }
                     )
-                }
-
-                // Reikai Discovery: Browse by Genre
-                if (onOpenGenreFeed != null && DiscoveryFeeds.movieGenres.isNotEmpty()) {
-                    item(key = "browse_genres") {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            ReikaiSectionHeader(
-                                title = "Browse genres",
-                                showAccentBar = settings.showCatalogAccent
-                            )
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 20.dp),
-                                horizontalArrangement = Arrangement.spacedBy(9.dp)
-                            ) {
-                                items(DiscoveryFeeds.movieGenres, key = { it.id }) { genre ->
-                                    Surface(
-                                        color = NuvioSurface,
-                                        shape = CircleShape,
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .border(0.75.dp, NuvioBorder, CircleShape)
-                                            .clickable { onOpenGenreFeed(genre) }
-                                    ) {
-                                        Text(
-                                            text = genre.name,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = NuvioTextSecondary,
-                                            fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
                 }
             }
         }
