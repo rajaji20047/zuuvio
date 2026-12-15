@@ -154,7 +154,7 @@ private enum class SettingsPage(
     DOWNLOADS("Downloads & Storage", ROOT),
     INTEGRATIONS("Integrations", ROOT),
     ADVANCED("Advanced", ROOT),
-    ABOUT("About Zuuvio", ROOT)
+    ABOUT("About", ROOT)
 }
 
 private data class SettingsSearchEntry(
@@ -195,10 +195,15 @@ fun SettingsScreen(
     onMoveCatalog: (String, Int) -> Unit = { _, _ -> },
     onResetCatalogs: () -> Unit = {},
     onResetSourceHealth: () -> Unit = {},
-    onBack: (() -> Unit)? = null
+    onBack: (() -> Unit)? = null,
+    onDismissStatusMessage: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { onDismissStatusMessage() }
+    }
 
     var currentPage by remember { mutableStateOf(SettingsPage.ROOT) }
     var searchQuery by remember { mutableStateOf("") }
@@ -230,7 +235,7 @@ fun SettingsScreen(
             SettingsSearchEntry("Cache & Watch History", "Clear image cache & Continue Watching", SettingsPage.DOWNLOADS, Icons.Rounded.Download),
             SettingsSearchEntry("TMDB, Trakt & SIMKL", "API keys, client IDs & auto-scrobble", SettingsPage.INTEGRATIONS, Icons.Rounded.Link),
             SettingsSearchEntry("External Player & Reset", "VLC/MX default & reset settings", SettingsPage.ADVANCED, Icons.Rounded.Build),
-            SettingsSearchEntry("About Zuuvio", "App version, package name & disclaimer", SettingsPage.ABOUT, Icons.Rounded.Info)
+            SettingsSearchEntry("About", "Crash log, legal notice & credits", SettingsPage.ABOUT, Icons.Rounded.Info)
         )
     }
 
@@ -314,12 +319,24 @@ fun SettingsScreen(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = statusMessage,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = NuvioSecondary,
-                        modifier = Modifier.padding(12.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = statusMessage,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = NuvioSecondary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = onDismissStatusMessage,
+                            modifier = Modifier.size(24.dp)
+                        ) {
+                            Icon(Icons.Rounded.Clear, contentDescription = "Dismiss", tint = NuvioSecondary, modifier = Modifier.size(16.dp))
+                        }
+                    }
                 }
             }
         }
@@ -492,8 +509,8 @@ fun SettingsScreen(
                             )
                             NuvioSettingsDivider()
                             NuvioNavigationRow(
-                                title = "About Zuuvio",
-                                description = "Version 1.0.0 • CrashGuard • com.zuuvio.app",
+                                title = "About",
+                                description = "Crash log, legal notice & credits",
                                 icon = Icons.Rounded.Info,
                                 onClick = { currentPage = SettingsPage.ABOUT }
                             )
@@ -523,7 +540,7 @@ fun SettingsScreen(
                             NuvioSettingsDivider()
                             NuvioNavigationRow(
                                 title = "Restore Backup (JSON)",
-                                description = "Import previously exported Zuuvio JSON",
+                                description = "Import previously exported backup JSON",
                                 icon = Icons.Rounded.Restore,
                                 onClick = { showImportDialog = true }
                             )
@@ -787,7 +804,7 @@ fun SettingsScreen(
                                 NuvioSettingsDivider()
                                 NuvioToggleRow(
                                     title = "Floating Mini-Player",
-                                    subtitle = "Minimize video cleanly while browsing Zuuvio",
+                                    subtitle = "Minimize video cleanly while browsing",
                                     checked = settings.useMiniPlayer,
                                     onCheckedChange = { onSaveSettings(settings.copy(useMiniPlayer = it)) }
                                 )
@@ -1596,7 +1613,7 @@ fun SettingsScreen(
                             NuvioSettingsDivider()
                             NuvioNavigationRow(
                                 title = "Reset All Settings",
-                                description = "Restore default Zuuvio appearance & playback settings",
+                                description = "Restore default appearance & playback settings",
                                 icon = Icons.Rounded.RestartAlt,
                                 onClick = { showResetConfirm = true }
                             )
@@ -1617,19 +1634,19 @@ fun SettingsScreen(
                                 ) {
                                     Image(
                                         painter = painterResource(R.drawable.ic_zuuvio_logo),
-                                        contentDescription = "Zuuvio Logo",
+                                        contentDescription = "App Logo",
                                         modifier = Modifier
                                             .size(44.dp)
                                             .clip(RoundedCornerShape(12.dp))
                                     )
                                     Column {
                                         Text("Zuuvio", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                        Text("Version 1.1.0 • com.zuuvio.app", style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
+                                        Text("Media Companion & Player", style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
                                     }
                                 }
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = "Zuuvio combines a Nuvio-inspired interface with multi-source playback (Stremio HTTP addons, CloudStream .cs3 plugins, Nuvio JS scrapers in QuickJS, P2P Torrent streaming, Internet Archive public-domain films, OpenSubtitles REST API, and TheIntroDB skip segments). It does not host or distribute media content.",
+                                    text = "Multi-source media companion and player supporting HTTP addons, CloudStream .cs3 plugins, JS scrapers in QuickJS, P2P torrent streaming, public-domain archives, OpenSubtitles REST API, and skip segments. It does not host or distribute media content.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = NuvioTextSecondary
                                 )
@@ -1640,15 +1657,6 @@ fun SettingsScreen(
 
                 SettingsPage.ROOT -> Unit
             }
-        }
-
-        item(key = "footer") {
-            Text(
-                text = "Zuuvio v1.0.0 • com.zuuvio.app",
-                style = MaterialTheme.typography.labelMedium,
-                color = NuvioTextSecondary.copy(alpha = 0.6f),
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
-            )
         }
     }
 
@@ -1719,7 +1727,7 @@ fun SettingsScreen(
     if (exportedBackupJson != null) {
         AlertDialog(
             onDismissRequest = onDismissExportedBackup,
-            title = { Text("Zuuvio Backup JSON") },
+            title = { Text("Export Backup JSON") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(

@@ -10,6 +10,17 @@ data class RankOpts(
     val allowTorrent: Boolean = true
 )
 
+data class StreamBadges(
+    val qualityLabel: String,
+    val sizeLabel: String?,
+    val videoTags: List<String>,
+    val audioTags: List<String>,
+    val isCached: Boolean,
+    val isHls: Boolean,
+    val isCam: Boolean,
+    val seeds: Int
+)
+
 /**
  * Scores every stream so the list is ordered by what actually plays best on this device:
  * direct/HLS links over weak torrents, CAM demotion, hardware codec preference, Debrid boost,
@@ -17,9 +28,10 @@ data class RankOpts(
  */
 object StreamRank {
     private class Info(
-        val sizeGb: Double, val seeds: Int, val hdr: Boolean, val dv: Boolean, val hevc: Boolean, val av1: Boolean,
-        val avc: Boolean, val cam: Boolean, val debrid: Boolean, val hls: Boolean, val remux: Boolean,
-        val multi: Boolean, val web: Boolean
+        val sizeGb: Double, val sizeLabel: String?, val seeds: Int, val hdr: Boolean, val dv: Boolean,
+        val hevc: Boolean, val av1: Boolean, val avc: Boolean, val cam: Boolean, val debrid: Boolean,
+        val hls: Boolean, val remux: Boolean, val multi: Boolean, val web: Boolean,
+        val atmos: Boolean, val dts: Boolean, val eac3: Boolean
     )
 
     private val sizeRx = Regex("""(\d+(?:\.\d+)?)\s?(GB|MB|GiB|MiB)""", RegexOption.IGNORE_CASE)
@@ -34,17 +46,23 @@ object StreamRank {
     private val remuxRx = Regex("""remux""", RegexOption.IGNORE_CASE)
     private val multiRx = Regex("""multi[\s.-]?(audio|sub)|dual[\s.-]?audio""", RegexOption.IGNORE_CASE)
     private val webRx = Regex("""web-?dl|webrip""", RegexOption.IGNORE_CASE)
+    private val atmosRx = Regex("""atmos|truehd""", RegexOption.IGNORE_CASE)
+    private val dtsRx = Regex("""\bdts(?:-?hd)?\b""", RegexOption.IGNORE_CASE)
+    private val eac3Rx = Regex("""\b(eac3|ddp|dd\+|ac3)\b""", RegexOption.IGNORE_CASE)
 
     private val infoCache = ConcurrentHashMap<String, Info>()
 
     private fun info(s: StreamSource): Info = infoCache.getOrPut(s.url) {
         val t = "${s.title}\n${s.description}\n${s.quality}"
-        val size = sizeRx.find(t)?.let {
+        val sizeMatch = sizeRx.find(t)
+        val size = sizeMatch?.let {
             val v = it.groupValues[1].toDoubleOrNull() ?: 0.0
             if (it.groupValues[2].startsWith("M", true)) v / 1024.0 else v
         } ?: 0.0
+        val sizeStr = sizeMatch?.let { "${it.groupValues[1]} ${it.groupValues[2].uppercase().replace("GIB", "GB").replace("MIB", "MB")}" }
         Info(
             sizeGb = size,
+            sizeLabel = sizeStr,
             seeds = seedRx.find(t)?.groupValues?.get(1)?.toIntOrNull() ?: -1,
             hdr = hdrRx.containsMatchIn(t),
             dv = dvRx.containsMatchIn(t),
@@ -56,7 +74,51 @@ object StreamRank {
             hls = s.url.substringBefore('?').contains(".m3u8", true) || t.contains("HLS"),
             remux = remuxRx.containsMatchIn(t),
             multi = multiRx.containsMatchIn(t),
-            web = webRx.containsMatchIn(t)
+            web = webRx.containsMatchIn(t),
+            atmos = atmosRx.containsMatchIn(t),
+            dts = dtsRx.containsMatchIn(t),
+            eac3 = eac3Rx.containsMatchIn(t)
+        )
+    }
+
+    fun badges(s: StreamSource): StreamBadges {
+        val i = info(s)
+        val qInt = s.resolvedQualityInt
+        val qLabel = when {
+            qInt >= 2160 -> "4K"
+            qInt >= 1440 -> "2K"
+            qInt >= 1080 -> "1080p"
+            qInt >= 720 -> "720p"
+            qInt >= 480 -> "480p"
+            qInt > 0 -> "${qInt}p"
+            else -> s.quality.ifBlank { "HD" }
+        }
+        val vTags = buildList {
+            if (i.dv) add("DV")
+            if (i.hdr) add("HDR")
+            if (i.remux) add("REMUX")
+            when {
+                i.av1 -> add("AV1")
+                i.hevc -> add("HEVC")
+                i.avc -> add("H.264")
+            }
+            if (i.web) add("WEB-DL")
+        }
+        val aTags = buildList {
+            if (i.atmos) add("Atmos")
+            if (i.dts) add("DTS")
+            else if (i.eac3) add("DD+")
+            if (i.multi) add("Multi")
+        }
+        return StreamBadges(
+            qualityLabel = qLabel,
+            sizeLabel = i.sizeLabel,
+            videoTags = vTags,
+            audioTags = aTags,
+            isCached = i.debrid,
+            isHls = i.hls,
+            isCam = i.cam,
+            seeds = i.seeds
         )
     }
 

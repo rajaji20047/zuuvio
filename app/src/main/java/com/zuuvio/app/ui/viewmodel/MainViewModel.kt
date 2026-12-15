@@ -195,6 +195,16 @@ class MainViewModel(
 
     private val _settingsMessage = MutableStateFlow<String?>(null)
     val settingsMessage: StateFlow<String?> = _settingsMessage.asStateFlow()
+    private var settingsBannerJob: kotlinx.coroutines.Job? = null
+
+    private fun showSettingsBanner(msg: String) {
+        settingsBannerJob?.cancel()
+        _settingsMessage.value = msg
+        settingsBannerJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(2200L)
+            if (_settingsMessage.value == msg) _settingsMessage.value = null
+        }
+    }
 
     private val _exportedBackupJson = MutableStateFlow<String?>(null)
     val exportedBackupJson: StateFlow<String?> = _exportedBackupJson.asStateFlow()
@@ -552,7 +562,7 @@ class MainViewModel(
                     onReady(track)
                 }
                 .onFailure { err ->
-                    _settingsMessage.value = "Subtitle error: ${err.message}"
+                    showSettingsBanner("Subtitle error: ${err.message}")
                 }
         }
     }
@@ -735,7 +745,7 @@ class MainViewModel(
                     type = item.type
                 )
             )
-            _settingsMessage.value = "Download started: $label"
+            showSettingsBanner("Download started: $label")
         }
     }
 
@@ -826,7 +836,7 @@ class MainViewModel(
         viewModelScope.launch {
             val profileId = prefsRepo.activeProfileIdFlow.first()
             prefsRepo.clearWatchHistory(profileId)
-            _settingsMessage.value = "Watch history cleared for ${activeProfile.value.name}"
+            showSettingsBanner("Watch history cleared for ${activeProfile.value.name}")
         }
     }
 
@@ -834,7 +844,7 @@ class MainViewModel(
     fun clearImageCache(context: Context) {
         context.imageLoader.memoryCache?.clear()
         context.imageLoader.diskCache?.clear()
-        _settingsMessage.value = "Image cache cleared"
+        showSettingsBanner("Image cache cleared")
     }
 
     fun exportBackup() {
@@ -851,16 +861,17 @@ class MainViewModel(
         viewModelScope.launch {
             prefsRepo.importBackupJson(rawJson)
                 .onSuccess {
-                    _settingsMessage.value = "Backup restored (${it.addons.size} addons, ${it.profiles.size} profiles)"
+                    showSettingsBanner("Backup restored (${it.addons.size} addons, ${it.profiles.size} profiles)")
                     refreshHome()
                 }
                 .onFailure { err ->
-                    _settingsMessage.value = "Backup import failed: ${err.message ?: "Invalid JSON"}"
+                    showSettingsBanner("Backup import failed: ${err.message ?: "Invalid JSON"}")
                 }
         }
     }
 
     fun clearSettingsMessage() {
+        settingsBannerJob?.cancel()
         _settingsMessage.value = null
     }
 
@@ -894,11 +905,11 @@ class MainViewModel(
         viewModelScope.launch {
             if (newPin.isBlank()) {
                 prefsRepo.updateProfilePin(profileId, "", "")
-                _settingsMessage.value = "Profile PIN removed"
+                showSettingsBanner("Profile PIN removed")
             } else {
                 val (hash, salt) = ProfileLock.hash(newPin)
                 prefsRepo.updateProfilePin(profileId, hash, salt)
-                _settingsMessage.value = "Profile PIN updated"
+                showSettingsBanner("Profile PIN updated")
             }
         }
     }
@@ -1021,7 +1032,7 @@ class MainViewModel(
 
     fun resetSourceHealth() {
         SourceHealth.reset()
-        _settingsMessage.value = "Source health statistics reset"
+        showSettingsBanner("Source health statistics reset")
     }
 
     fun installAddon(manifestUrl: String) {
@@ -1058,7 +1069,6 @@ class MainViewModel(
             prefsRepo.updateSettings(updated)
             ZuuvioLayout.setMode(updated.layoutMode)
             ZuuvioHaptics.enabled = updated.enableHaptics
-            _settingsMessage.value = "Settings saved"
             val needsReload = prev.tmdbApiKey != updated.tmdbApiKey ||
                 prev.kidsSafeFilter != updated.kidsSafeFilter ||
                 prev.showDemoFallback != updated.showDemoFallback ||
@@ -1111,7 +1121,7 @@ class MainViewModel(
         viewModelScope.launch {
             val s = prefsRepo.settingsFlow.first()
             prefsRepo.updateSettings(s.copy(catalogConfigs = emptyList(), followAddonsOrder = false))
-            _settingsMessage.value = "Catalog order & visibility reset"
+            showSettingsBanner("Catalog order & visibility reset")
         }
     }
 
@@ -1178,7 +1188,7 @@ class MainViewModel(
     fun resetAllSettings() {
         viewModelScope.launch {
             prefsRepo.updateSettings(AppSettings())
-            _settingsMessage.value = "All settings reset to defaults"
+            showSettingsBanner("All settings reset to defaults")
             refreshHome()
         }
     }

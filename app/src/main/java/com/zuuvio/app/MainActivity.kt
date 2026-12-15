@@ -448,7 +448,8 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                     onMoveCatalog = vm::moveCatalog,
                     onResetCatalogs = vm::resetCatalogConfigs,
                     onResetSourceHealth = vm::resetSourceHealth,
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.popBackStack() },
+                    onDismissStatusMessage = vm::clearSettingsMessage
                 )
             }
 
