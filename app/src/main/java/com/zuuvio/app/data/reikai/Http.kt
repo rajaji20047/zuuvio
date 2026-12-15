@@ -140,7 +140,10 @@ object Http {
                 val tmp = File(dest.parentFile, dest.name + ".part")
                 r.body.byteStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
                 if (tmp.length() == 0L) throw IOException("Empty download")
-                dest.delete()
+                if (dest.exists()) {
+                    dest.setWritable(true)
+                    dest.delete()
+                }
                 if (!tmp.renameTo(dest)) throw IOException("Couldn’t save file")
             }
         } catch (e: CancellationException) {

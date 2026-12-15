@@ -1,5 +1,6 @@
-# Keep annotations & generic signatures
--keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,SourceFile,LineNumberTable
+# Keep annotations, Kotlin metadata, generic signatures & line numbers
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations,RuntimeVisibleTypeAnnotations,SourceFile,LineNumberTable
+-keep class kotlin.Metadata { *; }
 
 # Kotlinx Serialization
 -keepclassmembers class * {
@@ -31,14 +32,34 @@
     @android.webkit.JavascriptInterface <methods>;
 }
 
-# CloudStream .cs3 plugins use DexClassLoader at runtime and call these APIs
--keep class com.lagradost.** { *; }
--keep class com.fasterxml.jackson.** { *; }
--keep class org.jsoup.** { *; }
--keep class io.ktor.** { *; }
--keep class okhttp3.** { *; }
--keep class okio.** { *; }
--keep class fi.iki.elonen.** { *; }
+# CloudStream .cs3 plugins use PathClassLoader at runtime and link against these APIs + stdlib/coroutines
+-keep,includedescriptorclasses class com.lagradost.** { *; }
+-keep,includedescriptorclasses class kotlinx.coroutines.** { *; }
+-keep,includedescriptorclasses class kotlin.coroutines.** { *; }
+-keep,includedescriptorclasses class kotlin.jvm.** { *; }
+-keep,includedescriptorclasses class kotlin.text.** { *; }
+-keep,includedescriptorclasses class kotlin.collections.** { *; }
+-keep,includedescriptorclasses class kotlin.sequences.** { *; }
+-keep,includedescriptorclasses class kotlin.ranges.** { *; }
+-keep,includedescriptorclasses class kotlin.io.** { *; }
+-keep,includedescriptorclasses class kotlin.concurrent.** { *; }
+-keep,includedescriptorclasses class kotlin.math.** { *; }
+-keep,includedescriptorclasses class kotlin.comparisons.** { *; }
+-keep,includedescriptorclasses class kotlin.time.** { *; }
+-keep,includedescriptorclasses class kotlin.Result* { *; }
+-keep,includedescriptorclasses class kotlin.Pair { *; }
+-keep,includedescriptorclasses class kotlin.Triple { *; }
+-keep,includedescriptorclasses class com.fasterxml.jackson.** { *; }
+-keep,includedescriptorclasses class com.google.gson.** { *; }
+-keep,includedescriptorclasses class org.jsoup.** { *; }
+-keep,includedescriptorclasses class org.json.** { *; }
+-keep,includedescriptorclasses class io.ktor.** { *; }
+-keep,includedescriptorclasses class okhttp3.** { *; }
+-keep,includedescriptorclasses class okio.** { *; }
+-keep,includedescriptorclasses class fi.iki.elonen.** { *; }
+-keep,includedescriptorclasses class me.xdrop.** { *; }
+-keep,includedescriptorclasses class org.mozilla.** { *; }
+-keep,includedescriptorclasses class com.faendir.** { *; }
 -keep class com.zuuvio.app.data.remote.** { *; }
 
 # Optional desktop / JVM dependencies referenced inside third-party libs
@@ -56,6 +77,7 @@
 -dontwarn kotlin.reflect.**
 -dontwarn org.jsoup.**
 -dontwarn com.fasterxml.jackson.**
+-dontwarn com.google.gson.**
 -dontwarn okhttp3.**
 -dontwarn okio.**
 -dontwarn io.ktor.**
@@ -63,3 +85,6 @@
 -dontwarn org.libtorrent4j.**
 -dontwarn com.dokar.quickjs.**
 -dontwarn dev.chrisbanes.haze.**
+-dontwarn kotlinx.coroutines.**
+-dontwarn me.xdrop.**
+-dontwarn com.faendir.**

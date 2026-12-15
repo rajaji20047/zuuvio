@@ -382,8 +382,9 @@ fun AddonsScreen(
                                             }
                                         } else {
                                             plugins.forEach { plugin ->
-                                                val keyId = "${plugin.internalName.ifBlank { plugin.name }}@$rTag"
-                                                val isInstalled = keyId in installedCsIds
+                                                val rawKey = plugin.internalName.ifBlank { plugin.name }
+                                                val safeKey = rawKey.trim().replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "plugin" }
+                                                val isInstalled = "$rawKey@$rTag" in installedCsIds || "$safeKey@$rTag" in installedCsIds
                                                 Surface(
                                                     color = NuvioSurfaceElevated,
                                                     shape = RoundedCornerShape(12.dp),

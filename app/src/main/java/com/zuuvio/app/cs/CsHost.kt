@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.util.Collections
+import java.util.zip.ZipFile
 
 data class CsInstalled(val internalName: String, val version: Int, val repoTag: String, val file: File) {
     val fileId: String get() = file.nameWithoutExtension
@@ -42,30 +43,64 @@ class CsHost private constructor(private val app: Context) {
 
     fun tag(repoUrl: String): String = Integer.toHexString(repoUrl.lowercase().hashCode())
 
+    private fun safeId(raw: String): String =
+        raw.trim().replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "plugin" }
+
     fun installed(): List<CsInstalled> = listInstalled(app)
 
-    fun isInstalled(plugin: CsPluginInfo, repoUrl: String): Boolean =
-        installed().any { it.internalName == plugin.internalName.ifBlank { plugin.name } && it.repoTag == tag(repoUrl) }
+    fun isInstalled(plugin: CsPluginInfo, repoUrl: String): Boolean {
+        val rawName = plugin.internalName.ifBlank { plugin.name }
+        val rTag = tag(repoUrl)
+        return installed().any { (it.internalName == rawName || it.internalName == safeId(rawName)) && it.repoTag == rTag }
+    }
 
-    fun installedVersion(plugin: CsPluginInfo, repoUrl: String): Int? =
-        installed().firstOrNull { it.internalName == plugin.internalName.ifBlank { plugin.name } && it.repoTag == tag(repoUrl) }?.version
+    fun installedVersion(plugin: CsPluginInfo, repoUrl: String): Int? {
+        val rawName = plugin.internalName.ifBlank { plugin.name }
+        val rTag = tag(repoUrl)
+        return installed().firstOrNull { (it.internalName == rawName || it.internalName == safeId(rawName)) && it.repoTag == rTag }?.version
+    }
 
     suspend fun install(plugin: CsPluginInfo, repoUrl: String): Int = withContext(Dispatchers.IO) {
-        val name = plugin.internalName.ifBlank { plugin.name }
-        installed().filter { it.internalName == name && it.repoTag == tag(repoUrl) }.forEach { remove(it) }
-        val f = File(dir, "$name@${plugin.version}@${tag(repoUrl)}.cs3")
+        val rawName = plugin.internalName.ifBlank { plugin.name }
+        val safeName = safeId(rawName)
+        val rTag = tag(repoUrl)
+        installed().filter { (it.internalName == rawName || it.internalName == safeName) && it.repoTag == rTag }.forEach { remove(it) }
+        val f = File(dir, "$safeName@${plugin.version}@$rTag.cs3")
+        runCatching {
+            if (f.exists()) {
+                f.setWritable(true)
+                f.delete()
+            }
+        }
         Http.download(plugin.url, f)
+        // Verify valid ZIP/DEX container (reject HTML error pages silently saved as .cs3)
+        val isZip = runCatching {
+            f.inputStream().use { ins ->
+                val sig = ByteArray(2)
+                ins.read(sig) == 2 && sig[0] == 0x50.toByte() && sig[1] == 0x4B.toByte()
+            }
+        }.getOrDefault(false)
+        if (!isZip) {
+            runCatching { f.setWritable(true); f.delete() }
+            throw IllegalStateException("${plugin.name} download was not a valid .cs3 archive")
+        }
+
         val before = APIHolder.allProviders.count { it.sourcePlugin == f.nameWithoutExtension }
-        if (!load(f)) {
-            f.delete()
-            throw IllegalStateException("${plugin.name} couldn’t be loaded")
+        val res = load(f)
+        if (res.isFailure) {
+            runCatching { f.setWritable(true); f.delete() }
+            val err = res.exceptionOrNull()
+            val reason = err?.let { "${it.javaClass.simpleName}: ${it.message}" } ?: "incompatible plugin"
+            throw IllegalStateException("${plugin.name} couldn't be loaded ($reason)")
         }
         APIHolder.allProviders.count { it.sourcePlugin == f.nameWithoutExtension } - before
     }
 
     fun uninstall(plugin: CsPluginInfo, repoUrl: String) {
-        val name = plugin.internalName.ifBlank { plugin.name }
-        installed().filter { it.internalName == name && it.repoTag == tag(repoUrl) }.forEach { remove(it) }
+        val rawName = plugin.internalName.ifBlank { plugin.name }
+        val safeName = safeId(rawName)
+        val rTag = tag(repoUrl)
+        installed().filter { (it.internalName == rawName || it.internalName == safeName) && it.repoTag == rTag }.forEach { remove(it) }
     }
 
     fun uninstallRepo(repoUrl: String) =
@@ -103,30 +138,78 @@ class CsHost private constructor(private val app: Context) {
         }
     }
 
-    private fun load(file: File): Boolean {
-        if (loaded.contains(file.absolutePath)) return true
+    private fun readManifestText(file: File, loader: ClassLoader): String? {
+        loader.getResourceAsStream("manifest.json")?.bufferedReader()?.use { return it.readText() }
+        return runCatching {
+            ZipFile(file).use { zip ->
+                val entry = zip.getEntry("manifest.json") ?: zip.getEntry("plugin.json") ?: return@use null
+                zip.getInputStream(entry).bufferedReader().use { it.readText() }
+            }
+        }.getOrNull()
+    }
+
+    private fun instantiatePlugin(clazz: Class<*>): Any {
+        return runCatching {
+            clazz.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
+        }.getOrElse {
+            runCatching {
+                clazz.getField("INSTANCE").get(null)
+            }.getOrElse {
+                clazz.getDeclaredConstructor(Context::class.java).apply { isAccessible = true }.newInstance(app)
+            }
+        }
+    }
+
+    private fun load(file: File): Result<Unit> {
+        if (loaded.contains(file.absolutePath)) return Result.success(Unit)
         return try {
-            if (file.canWrite()) file.setReadOnly()
+            // Android 14+ rejects loading DEX files that remain writable
+            if (file.canWrite()) {
+                file.setWritable(false, false)
+                file.setReadOnly()
+            }
             val loader = PathClassLoader(file.absolutePath, app.classLoader)
-            val manifest = JSONObject(
-                loader.getResourceAsStream("manifest.json")?.bufferedReader()?.use { it.readText() } ?: return false
-            )
-            val className = manifest.optString("pluginClassName")
-            if (className.isEmpty()) return false
-            if (className.contains("aniyomi", true) || manifest.optString("name").contains("aniyomi", true)) return false
-            val instance = loader.loadClass(className).getDeclaredConstructor().newInstance() as BasePlugin
+            val manifestRaw = readManifestText(file, loader)
+                ?: return Result.failure(IllegalStateException("Missing manifest.json in .cs3"))
+            val manifest = JSONObject(manifestRaw)
+            val className = manifest.optString("pluginClassName").ifBlank { manifest.optString("mainClass") }
+            if (className.isEmpty()) {
+                return Result.failure(IllegalStateException("Missing pluginClassName in manifest"))
+            }
+            if (className.contains("aniyomi", true) || manifest.optString("name").contains("aniyomi", true)) {
+                return Result.failure(IllegalStateException("Aniyomi wrapper plugins are unsupported"))
+            }
+
+            val clazz = loader.loadClass(className)
+            val rawInstance = instantiatePlugin(clazz)
             val fileId = file.nameWithoutExtension
-            instance.filename = fileId
-            if (instance is Plugin && manifest.optBoolean("requiresResources")) instance.resources = resourcesFor(file)
-            val err = runCatching { if (instance is Plugin) instance.load(app) else instance.load() }.exceptionOrNull()
-            val registered = APIHolder.allProviders.any { it.sourcePlugin == fileId }
-            if (err != null && !registered) throw err
-            loaded.add(file.absolutePath)
-            if (instance is Plugin) pluginsByFile[fileId] = instance
-            true
+
+            if (rawInstance is BasePlugin) {
+                rawInstance.filename = fileId
+                if (rawInstance is Plugin && manifest.optBoolean("requiresResources")) {
+                    rawInstance.resources = runCatching { resourcesFor(file) }.getOrNull()
+                }
+                val err = runCatching {
+                    if (rawInstance is Plugin) rawInstance.load(app) else rawInstance.load()
+                }.exceptionOrNull()
+                val registered = APIHolder.allProviders.any { it.sourcePlugin == fileId }
+                if (err != null && !registered) throw err
+                loaded.add(file.absolutePath)
+                if (rawInstance is Plugin) pluginsByFile[fileId] = rawInstance
+                Result.success(Unit)
+            } else if (rawInstance is MainAPI) {
+                rawInstance.sourcePlugin = fileId
+                synchronized(APIHolder.allProviders) {
+                    APIHolder.allProviders.add(rawInstance)
+                }
+                loaded.add(file.absolutePath)
+                Result.success(Unit)
+            } else {
+                Result.failure(ClassCastException("${rawInstance.javaClass.name} is not a CloudStream Plugin"))
+            }
         } catch (t: Throwable) {
-            Log.w(TAG, "Load failed for ${file.name}: ${t.message}")
-            false
+            Log.w(TAG, "Load failed for ${file.name}", t)
+            Result.failure(t)
         }
     }
 

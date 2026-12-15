@@ -132,10 +132,14 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         current = WeakReference(this)
         CrashGuard.activity = WeakReference(this)
+        com.lagradost.cloudstream3.CommonActivity.setActivityInstance(this)
     }
 
     override fun onPause() {
         if (current?.get() === this) current = null
+        if (com.lagradost.cloudstream3.CommonActivity.activity === this) {
+            com.lagradost.cloudstream3.CommonActivity.setActivityInstance(null)
+        }
         super.onPause()
     }
 
