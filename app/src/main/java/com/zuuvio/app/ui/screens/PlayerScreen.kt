@@ -6,8 +6,10 @@ import android.content.Context
 import android.content.pm.ActivityInfo
 import android.graphics.Color as AndroidColor
 import android.media.AudioManager
+import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
+import android.os.Build
 import android.util.Rational
 import android.util.TypedValue
 import android.view.ViewGroup
@@ -34,6 +36,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,6 +45,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -174,6 +178,41 @@ fun PlayerScreen(
     val context = LocalContext.current
     val torrentView = LocalView.current
     val torrentActivity = context as? Activity
+    val latestStatusBarVisible by rememberUpdatedState(settings.statusBarVisible)
+    var nightModeActive by remember(settings.nightModeAudio) { mutableStateOf(settings.nightModeAudio) }
+
+    // Keep landscape, immersive system bars, and original brightness across stream switches,
+    // auto-failovers, episode transitions, and torrent buffering; restore only on player exit.
+    DisposableEffect(torrentActivity) {
+        val originalOrientation = torrentActivity?.requestedOrientation
+            ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        val originalBrightness = torrentActivity?.window?.attributes?.screenBrightness
+            ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        torrentActivity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        val insetsController = torrentActivity?.window?.let {
+            WindowCompat.getInsetsController(it, torrentView)
+        }
+        insetsController?.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        insetsController?.hide(WindowInsetsCompat.Type.systemBars())
+
+        onDispose {
+            torrentView.keepScreenOn = false
+            torrentActivity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            torrentActivity?.window?.let { win ->
+                val lp = win.attributes
+                lp.screenBrightness = originalBrightness
+                win.attributes = lp
+            }
+            if (latestStatusBarVisible) {
+                insetsController?.show(WindowInsetsCompat.Type.systemBars())
+            } else {
+                insetsController?.show(WindowInsetsCompat.Type.navigationBars())
+            }
+            torrentActivity?.requestedOrientation = originalOrientation
+        }
+    }
+
     val isMagnet = session.isTorrent || session.streamUrl.startsWith("magnet:", ignoreCase = true)
     var resolvedPlayableUrl by remember(session.streamUrl) {
         mutableStateOf(if (isMagnet) null else session.streamUrl)
@@ -295,6 +334,8 @@ fun PlayerScreen(
         playableUrl = readyUrl,
         session = session,
         settings = settings,
+        nightModeActive = nightModeActive,
+        onToggleNightMode = { nightModeActive = it },
         onSaveProgress = onSaveProgress,
         onSwitchStream = onSwitchStream,
         onSelectEpisode = onSelectEpisode,
@@ -316,6 +357,8 @@ private fun PlayerContent(
     playableUrl: String,
     session: PlaybackSession,
     settings: AppSettings,
+    nightModeActive: Boolean,
+    onToggleNightMode: (Boolean) -> Unit,
     onSaveProgress: (positionMs: Long, durationMs: Long) -> Unit,
     onSwitchStream: (StreamSource) -> Unit,
     onSelectEpisode: (Episode) -> Unit,
@@ -349,7 +392,6 @@ private fun PlayerContent(
 
     var playbackSpeed by remember(settings.defaultPlaybackSpeed) { mutableFloatStateOf(settings.defaultPlaybackSpeed) }
     var holdToSpeedActive by remember { mutableStateOf(false) }
-    var nightModeActive by remember(settings.nightModeAudio) { mutableStateOf(settings.nightModeAudio) }
     var resizeModeIndex by remember(settings.defaultAspectMode) {
         mutableIntStateOf(
             when (settings.defaultAspectMode) {
@@ -369,11 +411,13 @@ private fun PlayerContent(
     var gestureFeedback by remember { mutableStateOf<NuvioGestureFeedback?>(null) }
     var horizontalSeekPreviewMs by remember { mutableStateOf<Long?>(null) }
     var loudnessEnhancer by remember { mutableStateOf<LoudnessEnhancer?>(null) }
+    var dynamicsProcessing by remember { mutableStateOf<DynamicsProcessing?>(null) }
     var volumeBoostPct by remember { mutableIntStateOf(100) }
     var failoverBanner by remember { mutableStateOf<String?>(null) }
     var currentTracks by remember { mutableStateOf(Tracks.EMPTY) }
     var panelSeason by remember(session.season) { mutableIntStateOf(session.season ?: 1) }
     var liveResumePosMs by remember(playableUrl) { mutableLongStateOf(session.startPositionMs) }
+    var currentAudioSessionId by remember(exoPlayer) { mutableIntStateOf(exoPlayer.audioSessionId) }
 
     val inPip = activity?.isInPictureInPictureMode == true
 
@@ -477,20 +521,80 @@ private fun PlayerContent(
             }
     }
 
-    // Apply Night Mode audio gentle amplification when toggled
-    LaunchedEffect(nightModeActive, exoPlayer) {
-        if (nightModeActive) {
+    fun syncAudioEffects(boostPctOverride: Int = volumeBoostPct) {
+        val sid = currentAudioSessionId.takeIf { it != C.AUDIO_SESSION_ID_UNSET && it != 0 }
+            ?: exoPlayer.audioSessionId.takeIf { it != C.AUDIO_SESSION_ID_UNSET && it != 0 }
+            ?: return
+
+        var drcApplied = false
+        if (nightModeActive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             runCatching {
-                val sid = exoPlayer.audioSessionId
-                if (sid != C.AUDIO_SESSION_ID_UNSET && volumeBoostPct <= 100) {
-                    val enh = loudnessEnhancer ?: LoudnessEnhancer(sid).also { loudnessEnhancer = it }
-                    enh.setTargetGain(450)
-                    enh.enabled = true
+                val dp = dynamicsProcessing ?: run {
+                    val cfg = DynamicsProcessing.Config.Builder(
+                        DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+                        2,
+                        false, 0,
+                        true, 1,
+                        false, 0,
+                        true
+                    ).apply {
+                        setMbcBandAllChannelsTo(
+                            0,
+                            DynamicsProcessing.MbcBand(
+                                /* enabled = */ true,
+                                /* cutoffFrequency = */ 20_000f,
+                                /* attackTime = */ 8f,
+                                /* releaseTime = */ 220f,
+                                /* ratio = */ 4.5f,
+                                /* threshold = */ -22f,
+                                /* kneeWidth = */ 6f,
+                                /* noiseGateThreshold = */ -70f,
+                                /* expanderRatio = */ 1f,
+                                /* preGain = */ 4.5f,
+                                /* postGain = */ 5.5f
+                            )
+                        )
+                        setLimiterAllChannelsTo(
+                            DynamicsProcessing.Limiter(
+                                /* inUse = */ true,
+                                /* enabled = */ true,
+                                /* linkGroup = */ 0,
+                                /* attackTime = */ 2f,
+                                /* releaseTime = */ 80f,
+                                /* ratio = */ 10f,
+                                /* threshold = */ -4f,
+                                /* postGain = */ 0f
+                            )
+                        )
+                    }.build()
+                    DynamicsProcessing(0, sid, cfg).also { dynamicsProcessing = it }
                 }
+                dp.enabled = true
+                drcApplied = true
             }
-        } else if (volumeBoostPct <= 100) {
-            runCatching { loudnessEnhancer?.enabled = false }
+        } else if (!nightModeActive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            runCatching { dynamicsProcessing?.enabled = false }
         }
+
+        val swipeBoostMb = ((boostPctOverride - 100).coerceAtLeast(0) / 100f * 1500f).toInt()
+        val nightLiftMb = if (nightModeActive) {
+            if (drcApplied) 300 else 750
+        } else 0
+        val totalGainMb = swipeBoostMb + nightLiftMb
+        runCatching {
+            if (totalGainMb > 0) {
+                val enh = loudnessEnhancer ?: LoudnessEnhancer(sid).also { loudnessEnhancer = it }
+                enh.setTargetGain(totalGainMb)
+                enh.enabled = true
+            } else {
+                loudnessEnhancer?.enabled = false
+            }
+        }
+    }
+
+    // Re-sync Night Mode DRC & volume boost whenever toggled, boosted, or audio session ID arrives
+    LaunchedEffect(nightModeActive, volumeBoostPct, exoPlayer, currentAudioSessionId) {
+        syncAudioEffects(volumeBoostPct)
     }
 
     BackHandler {
@@ -519,19 +623,16 @@ private fun PlayerContent(
         }
     }
 
-    // Fullscreen system bars, landscape orientation & brightness preservation
+    // ExoPlayer listener & release lifecycle (does not reset orientation/bars on stream switch)
     DisposableEffect(exoPlayer) {
-        val originalOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        val originalBrightness = activity?.window?.attributes?.screenBrightness
-            ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         view.keepScreenOn = true
-        val insetsController = activity?.window?.let { WindowCompat.getInsetsController(it, view) }
-        insetsController?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        insetsController?.hide(WindowInsetsCompat.Type.systemBars())
 
         val listener = object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                currentAudioSessionId = audioSessionId
+            }
+
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
             }
@@ -570,23 +671,12 @@ private fun PlayerContent(
             val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
             if (pos > 0L) liveResumePosMs = pos
             onSaveProgress(pos, exoPlayer.duration.coerceAtLeast(0L))
+            runCatching { dynamicsProcessing?.release() }
+            dynamicsProcessing = null
             runCatching { loudnessEnhancer?.release() }
             loudnessEnhancer = null
             exoPlayer.removeListener(listener)
             exoPlayer.release()
-            view.keepScreenOn = false
-            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            activity?.window?.let { win ->
-                val lp = win.attributes
-                lp.screenBrightness = originalBrightness
-                win.attributes = lp
-            }
-            if (settings.statusBarVisible) {
-                insetsController?.show(WindowInsetsCompat.Type.systemBars())
-            } else {
-                insetsController?.show(WindowInsetsCompat.Type.navigationBars())
-            }
-            activity?.requestedOrientation = originalOrientation
         }
     }
 
@@ -856,18 +946,11 @@ private fun PlayerContent(
                                 val activeDy = totalDy - activationDy
                                 val frac = (initVol + (-activeDy / height) * 1.35f).coerceIn(0f, maxBoostFraction)
                                 volFraction = frac
-                                volumeBoostPct = (frac * 100f).roundToInt()
+                                val pct = (frac * 100f).roundToInt()
+                                volumeBoostPct = pct
                                 val sysVol = (frac.coerceAtMost(1f) * maxVol).roundToInt()
                                 audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, sysVol, 0)
-                                val boostMb = ((frac - 1f).coerceAtLeast(0f) * 1500f).toInt()
-                                runCatching {
-                                    val sid = exoPlayer.audioSessionId
-                                    if (sid != C.AUDIO_SESSION_ID_UNSET) {
-                                        val enh = loudnessEnhancer ?: LoudnessEnhancer(sid).also { loudnessEnhancer = it }
-                                        enh.setTargetGain(boostMb)
-                                        enh.enabled = boostMb > 0
-                                    }
-                                }
+                                syncAudioEffects(pct)
                                 gestureFeedback = NuvioGestureFeedback(
                                     kind = NuvioGestureFeedbackKind.VOLUME,
                                     level = frac
@@ -956,11 +1039,22 @@ private fun PlayerContent(
             modifier = Modifier.fillMaxSize()
         )
 
-        if (isBuffering) {
-            CircularProgressIndicator(
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.align(Alignment.Center)
-            )
+        if (!inPip && isBuffering && (!showControls || isLocked || activeSheet != PlayerSheet.NONE)) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(58.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.16f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(
+                    color = MaterialTheme.colorScheme.primary,
+                    strokeWidth = 3.dp,
+                    modifier = Modifier.size(30.dp)
+                )
+            }
         }
 
         // Official Nuvio Gesture Feedback Overlay (6dp side bars & top-center shadow text)
@@ -1005,7 +1099,8 @@ private fun PlayerContent(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .navigationBarsPadding()
-                    .padding(end = 24.dp, bottom = if (showControls) 142.dp else 28.dp)
+                    .displayCutoutPadding()
+                    .padding(end = 24.dp, bottom = if (showControls) 128.dp else 28.dp)
                     .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.75f), CircleShape)
             ) {
                 Icon(Icons.Rounded.FastForward, contentDescription = null, tint = Color.White)
@@ -1023,7 +1118,8 @@ private fun PlayerContent(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .navigationBarsPadding()
-                    .padding(end = 24.dp, bottom = if (showControls) 142.dp else 28.dp)
+                    .displayCutoutPadding()
+                    .padding(end = 24.dp, bottom = if (showControls) 128.dp else 28.dp)
                     .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
             ) {
                 Icon(Icons.Rounded.FastForward, contentDescription = null, tint = Color.White)
@@ -1042,7 +1138,8 @@ private fun PlayerContent(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .navigationBarsPadding()
-                    .padding(end = 24.dp, bottom = if (showControls) 142.dp else 28.dp)
+                    .displayCutoutPadding()
+                    .padding(end = 24.dp, bottom = if (showControls) 128.dp else 28.dp)
             ) {
                 Icon(Icons.Rounded.SkipNext, contentDescription = null)
                 Spacer(Modifier.width(4.dp))
@@ -1098,7 +1195,8 @@ private fun PlayerContent(
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                        .displayCutoutPadding()
+                        .padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 8.dp)
                 ) {
                     if (settings.showPlayerClockEndTime && !settings.showPlayerStatusOverlay && durationMs > 0L) {
                         NuvioClockEndTimeCard(
@@ -1198,7 +1296,7 @@ private fun PlayerContent(
                 Row(
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .padding(bottom = 26.dp)
+                        .padding(bottom = 12.dp)
                         .graphicsLayer { alpha = scrubFadeAlpha },
                     horizontalArrangement = Arrangement.spacedBy(42.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -1227,6 +1325,13 @@ private fun PlayerContent(
                             },
                         contentAlignment = Alignment.Center
                     ) {
+                        if (isBuffering) {
+                            CircularProgressIndicator(
+                                color = MaterialTheme.colorScheme.primary,
+                                strokeWidth = 2.5.dp,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                         Icon(
                             imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = "Play/Pause",
@@ -1247,14 +1352,15 @@ private fun PlayerContent(
                     )
                 }
 
-                // Official Nuvio Bottom Stack: Title/Badges/Episode above Timeline -> Seekbar -> Time + Frosted Bottom Pill Bar
+                // Official Nuvio Bottom Stack: Title/Badges/Episode above Timeline -> Inline Seekbar+Runtime -> Frosted Bottom Pill Bar
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                        .displayCutoutPadding()
+                        .padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Column(
                         modifier = Modifier
@@ -1317,35 +1423,36 @@ private fun PlayerContent(
                         }
                     }
 
-                    NuvioTimelineTrack(
-                        displayedPositionMs = displayedTimelinePos,
-                        durationMs = durationMs,
-                        bufferedPositionMs = bufferedPosMs,
-                        onScrubChange = { pos ->
-                            interactionTick++
-                            horizontalSeekPreviewMs = pos
-                        },
-                        onScrubFinished = { pos ->
-                            interactionTick++
-                            horizontalSeekPreviewMs = null
-                            exoPlayer.seekTo(pos)
-                            currentPosMs = pos
-                        },
-                        onTouchChange = { touching -> isTimelineTouching = touching }
-                    )
-
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 2.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = formatPlayerClockMs(displayedTimelinePos),
                             color = Color.White.copy(alpha = 0.95f),
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.widthIn(min = 42.dp)
+                        )
+                        NuvioTimelineTrack(
+                            displayedPositionMs = displayedTimelinePos,
+                            durationMs = durationMs,
+                            bufferedPositionMs = bufferedPosMs,
+                            onScrubChange = { pos ->
+                                interactionTick++
+                                horizontalSeekPreviewMs = pos
+                            },
+                            onScrubFinished = { pos ->
+                                interactionTick++
+                                horizontalSeekPreviewMs = null
+                                exoPlayer.seekTo(pos)
+                                currentPosMs = pos
+                            },
+                            onTouchChange = { touching -> isTimelineTouching = touching },
+                            modifier = Modifier.weight(1f)
                         )
                         Text(
                             text = if (durationMs > 0L) {
@@ -1354,7 +1461,9 @@ private fun PlayerContent(
                             } else "00:00",
                             color = Color.White.copy(alpha = 0.88f),
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable {
@@ -1370,7 +1479,6 @@ private fun PlayerContent(
                         color = Color.White.copy(alpha = 0.12f),
                         shape = RoundedCornerShape(24.dp),
                         modifier = Modifier
-                            .padding(top = 2.dp)
                             .border(0.75.dp, PlayerGlassRimStroke, RoundedCornerShape(24.dp))
                     ) {
                         Row(
@@ -1472,7 +1580,7 @@ private fun PlayerContent(
                 audioOptions = audioTrackOptions,
                 nightModeEnabled = nightModeActive,
                 volumeBoostEnabled = settings.volumeBoostEnabled,
-                onToggleNightMode = { nightModeActive = it },
+                onToggleNightMode = onToggleNightMode,
                 onDismiss = { activeSheet = PlayerSheet.NONE }
             )
 

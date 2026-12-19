@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -125,6 +126,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import coil.compose.AsyncImage
 import com.zuuvio.app.data.reikai.OsSubtitle
+import com.zuuvio.app.data.reikai.StreamRank
 import com.zuuvio.app.model.AppSettings
 import com.zuuvio.app.model.Episode
 import com.zuuvio.app.model.StreamSource
@@ -338,7 +340,7 @@ internal fun NuvioTimelineTrack(
         Box(
             modifier = modifier
                 .fillMaxWidth()
-                .height(34.dp)
+                .height(26.dp)
                 .then(
                     if (enabled && safeDuration > 0L) {
                         Modifier.pointerInput(safeDuration) {
@@ -665,6 +667,7 @@ internal fun NuvioLockedOverlay(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .navigationBarsPadding()
+                    .displayCutoutPadding()
                     .padding(horizontal = 24.dp, vertical = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -739,6 +742,7 @@ internal fun NuvioPlayerSidePanel(
                         indication = null
                     ) {}
                     .navigationBarsPadding()
+                    .displayCutoutPadding()
                     .padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -830,11 +834,36 @@ internal fun NuvioAudioSidePanel(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Rounded.NightsStay, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    Icon(
+                        Icons.Rounded.NightsStay,
+                        contentDescription = null,
+                        tint = if (nightModeEnabled) MaterialTheme.colorScheme.primary else NuvioTextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
                     Column {
-                        Text("Night Mode Dialogue", color = NuvioTextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text("Night Mode Dialogue", color = NuvioTextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                            if (nightModeEnabled) {
+                                Surface(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f), shape = CircleShape) {
+                                    Text(
+                                        text = "DRC ON",
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
                         Text(
-                            if (volumeBoostEnabled) "Swipe right edge up for 200% boost" else "Smooth evening volume balance",
+                            when {
+                                nightModeEnabled -> "Boosting quiet speech & limiting loud peaks"
+                                volumeBoostEnabled -> "Balances dialogue & tames explosions • Swipe right for 200%"
+                                else -> "Boosts quiet dialogue & limits loud peaks"
+                            },
                             color = NuvioTextSecondary,
                             fontSize = 11.sp
                         )
@@ -1001,6 +1030,7 @@ internal fun NuvioSubtitleSidePanel(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun NuvioSourcesSidePanel(
     visible: Boolean,
@@ -1017,7 +1047,7 @@ internal fun NuvioSourcesSidePanel(
         else session.availableStreams.filter { it.addonName.ifBlank { "Source" }.equals(selectedAddon, ignoreCase = true) }
     }
 
-    NuvioPlayerSidePanel(visible = visible, title = "Sources", width = 500.dp, onDismiss = onDismiss) {
+    NuvioPlayerSidePanel(visible = visible, title = "Sources (${filtered.size})", width = 520.dp, onDismiss = onDismiss) {
         Text(
             text = session.subtitleLabel.ifBlank { session.title },
             color = NuvioTextSecondary,
@@ -1047,66 +1077,193 @@ internal fun NuvioSourcesSidePanel(
 
         LazyColumn(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             itemsIndexed(filtered, key = { idx, s -> "${s.url}_${s.addonName}_$idx" }) { _, stream ->
                 val isCurrent = stream.url == session.streamUrl
                 val accent = MaterialTheme.colorScheme.primary
+                val addonClean = stream.addonName.ifBlank { "Source" }
+                val badges = remember(stream) { StreamRank.badges(stream) }
+                val fullBody = remember(stream.title, stream.description) {
+                    listOf(stream.title.trim(), stream.description.trim())
+                        .filter { it.isNotBlank() }
+                        .distinct()
+                        .joinToString("\n")
+                        .ifBlank { addonClean }
+                }
+
                 Surface(
-                    color = if (isCurrent) accent.copy(alpha = 0.20f) else NuvioSurfaceElevated,
+                    color = if (isCurrent) accent.copy(alpha = 0.18f) else NuvioSurfaceElevated,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .border(
-                            0.75.dp,
-                            if (isCurrent) accent else Color.White.copy(alpha = 0.08f),
+                            if (isCurrent) 1.dp else 0.75.dp,
+                            if (isCurrent) accent else Color.White.copy(alpha = 0.10f),
                             RoundedCornerShape(14.dp)
                         )
                         .clickable { onSwitchStream(stream) }
                 ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.padding(13.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Surface(
-                            color = accent.copy(alpha = 0.22f),
-                            shape = RoundedCornerShape(8.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = stream.quality,
-                                color = accent,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = stream.title.ifBlank { stream.addonName },
-                                color = NuvioTextPrimary,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = listOfNotNull(stream.addonName, stream.description.takeIf { it.isNotBlank() }).joinToString(" • "),
-                                color = NuvioTextSecondary,
-                                fontSize = 11.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        if (isCurrent) {
-                            Surface(color = accent, shape = CircleShape) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Text(
-                                    text = "Playing",
-                                    color = Color.Black,
-                                    fontSize = 10.sp,
+                                    text = "$addonClean ${badges.qualityLabel}",
+                                    color = Color.White,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
+                                if (badges.isCached) {
+                                    Surface(color = Color(0xFF4ADE80).copy(alpha = 0.20f), shape = CircleShape) {
+                                        Text(
+                                            text = "Instant",
+                                            color = Color(0xFF4ADE80),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                } else if (stream.isTorrent) {
+                                    Surface(color = Color(0xFFFF9F0A).copy(alpha = 0.20f), shape = CircleShape) {
+                                        Text(
+                                            text = "P2P",
+                                            color = Color(0xFFFF9F0A),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            if (isCurrent) {
+                                Surface(color = accent, shape = CircleShape) {
+                                    Text(
+                                        text = "Playing",
+                                        color = Color.Black,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = fullBody,
+                            color = Color(0xFFD5D7E0),
+                            fontSize = 12.sp,
+                            lineHeight = 16.5.sp,
+                            maxLines = 6,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            val qBg = when (badges.qualityLabel) {
+                                "4K", "2K" -> Color(0xFFF5C518)
+                                "1080p" -> Color(0xFF4ADE80)
+                                "720p" -> Color(0xFF38BDF8)
+                                else -> Color(0xFFA0A3B0)
+                            }
+                            Surface(shape = RoundedCornerShape(5.dp), color = qBg) {
+                                Text(
+                                    text = badges.qualityLabel,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFF0A0A0E),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                            badges.primaryCodec?.let { codec ->
+                                Text(
+                                    text = codec,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = when (codec) {
+                                        "H.264" -> Color(0xFF4ADE80)
+                                        "HEVC" -> Color(0xFF38BDF8)
+                                        else -> Color(0xFFF5C518)
+                                    }
+                                )
+                            }
+                            badges.videoTags.filter { it !in setOf("4K", "1080p", "720p", "480p") }.take(2).forEach { tag ->
+                                Surface(shape = RoundedCornerShape(5.dp), color = Color.White.copy(alpha = 0.09f)) {
+                                    Text(
+                                        text = tag,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFFF5C518),
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            badges.surroundTag?.let { audio ->
+                                Text(
+                                    text = "$audio SURROUND",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF4ADE80)
+                                )
+                            } ?: badges.audioTags.take(2).forEach { aTag ->
+                                Surface(shape = RoundedCornerShape(5.dp), color = Color.White.copy(alpha = 0.09f)) {
+                                    Text(
+                                        text = aTag,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            badges.sourceFormat?.let { fmt ->
+                                Text(
+                                    text = fmt,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF38BDF8)
+                                )
+                            }
+                            badges.sizeLabel?.let { sz ->
+                                Text(
+                                    text = sz,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White.copy(alpha = 0.92f)
+                                )
+                            }
+                            if (badges.seeds >= 0) {
+                                Text(
+                                    text = "${badges.seeds} seeds",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (badges.seeds >= 10) Color(0xFF4ADE80) else Color(0xFFFF9F0A)
+                                )
+                            }
+                            badges.langTags.take(3).forEach { lang ->
+                                Surface(shape = RoundedCornerShape(5.dp), color = Color.White.copy(alpha = 0.09f)) {
+                                    Text(
+                                        text = lang,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
                             }
                         }
                     }

@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -61,6 +62,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,6 +79,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -167,42 +170,77 @@ fun DetailScreen(
             val item = detail.item
             val seasons = detail.episodesBySeason.keys.sorted()
             val episodes = detail.episodesBySeason[state.selectedSeason].orEmpty()
+            val listState = rememberLazyListState()
+            val bgColor = MaterialTheme.colorScheme.background
+            val heroHeight = 460.dp
+            val heroHeightPx = with(LocalDensity.current) { heroHeight.toPx() }
+            val scrollPx by remember(heroHeightPx) {
+                derivedStateOf {
+                    if (listState.firstVisibleItemIndex == 0) {
+                        listState.firstVisibleItemScrollOffset.toFloat()
+                    } else {
+                        heroHeightPx
+                    }
+                }
+            }
+            val heroFadeProgress = (scrollPx / (heroHeightPx * 0.68f)).coerceIn(0f, 1f)
+
+            // Parallax Hero Backdrop: smoothly glides & fades away as the user scrolls down
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(heroHeight)
+                    .graphicsLayer {
+                        translationY = -scrollPx * 0.35f
+                        alpha = 1f - heroFadeProgress
+                    }
+            ) {
+                ZuuvioAsyncImage(
+                    primaryUrl = item.backdropUrl ?: item.posterUrl,
+                    fallbackUrl = item.posterUrl,
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Crop,
+                    alignment = if (item.backdropUrl != null) Alignment.Center else Alignment.TopCenter,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0.0f to Color.Black.copy(alpha = 0.52f),
+                                0.28f to Color.Transparent,
+                                0.52f to bgColor.copy(alpha = 0.22f),
+                                0.76f to bgColor.copy(alpha = 0.78f),
+                                0.92f to bgColor.copy(alpha = 0.96f),
+                                1.0f to bgColor
+                            )
+                        )
+                )
+            }
+
+            // Solid background curtain rising below the header so hero never bleeds between lower sections
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationY = (heroHeightPx - scrollPx).coerceAtLeast(0f)
+                    }
+                    .background(bgColor)
+            )
 
             LazyColumn(
+                state = listState,
                 contentPadding = PaddingValues(bottom = rememberNuvioSafeBottomPadding(36.dp)),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                // Reikai Hero Backdrop + Bottom-Start Typography + Glass Pills + Mini Poster Card
+                // Foreground Header Overlay (Title Logo, Meta Pills, & Mini Poster Card scroll upward cleanly)
                 item(key = "header") {
-                    val bgColor = MaterialTheme.colorScheme.background
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(460.dp)
+                            .height(heroHeight)
                     ) {
-                        ZuuvioAsyncImage(
-                            primaryUrl = item.backdropUrl ?: item.posterUrl,
-                            fallbackUrl = item.posterUrl,
-                            contentDescription = item.title,
-                            contentScale = ContentScale.Crop,
-                            alignment = if (item.backdropUrl != null) Alignment.Center else Alignment.TopCenter,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        0.0f to Color.Black.copy(alpha = 0.52f),
-                                        0.28f to Color.Transparent,
-                                        0.52f to bgColor.copy(alpha = 0.22f),
-                                        0.76f to bgColor.copy(alpha = 0.78f),
-                                        0.92f to bgColor.copy(alpha = 0.96f),
-                                        1.0f to bgColor
-                                    )
-                                )
-                        )
-
                         Row(
                             modifier = Modifier
                                 .align(Alignment.BottomStart)
