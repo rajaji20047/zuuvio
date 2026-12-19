@@ -417,7 +417,6 @@ private fun PlayerContent(
     var currentTracks by remember { mutableStateOf(Tracks.EMPTY) }
     var panelSeason by remember(session.season) { mutableIntStateOf(session.season ?: 1) }
     var liveResumePosMs by remember(playableUrl) { mutableLongStateOf(session.startPositionMs) }
-    var currentAudioSessionId by remember(exoPlayer) { mutableIntStateOf(exoPlayer.audioSessionId) }
 
     val inPip = activity?.isInPictureInPictureMode == true
 
@@ -521,6 +520,8 @@ private fun PlayerContent(
             }
     }
 
+    var currentAudioSessionId by remember(exoPlayer) { mutableIntStateOf(exoPlayer.audioSessionId) }
+
     fun syncAudioEffects(boostPctOverride: Int = volumeBoostPct) {
         val sid = currentAudioSessionId.takeIf { it != C.AUDIO_SESSION_ID_UNSET && it != 0 }
             ?: exoPlayer.audioSessionId.takeIf { it != C.AUDIO_SESSION_ID_UNSET && it != 0 }
@@ -530,15 +531,8 @@ private fun PlayerContent(
         if (nightModeActive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             runCatching {
                 val dp = dynamicsProcessing ?: run {
-                    val cfg = DynamicsProcessing.Config.Builder(
-                        DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
-                        2,
-                        false, 0,
-                        true, 1,
-                        false, 0,
-                        true
-                    ).apply {
-                        setMbcBandAllChannelsTo(
+                    val mbc = DynamicsProcessing.Mbc(true, true, 1).apply {
+                        setBand(
                             0,
                             DynamicsProcessing.MbcBand(
                                 /* enabled = */ true,
@@ -554,6 +548,16 @@ private fun PlayerContent(
                                 /* postGain = */ 5.5f
                             )
                         )
+                    }
+                    val cfg = DynamicsProcessing.Config.Builder(
+                        DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+                        2,
+                        false, 0,
+                        true, 1,
+                        false, 0,
+                        true
+                    ).apply {
+                        setMbcAllChannelsTo(mbc)
                         setLimiterAllChannelsTo(
                             DynamicsProcessing.Limiter(
                                 /* inUse = */ true,
