@@ -14,6 +14,7 @@ import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
 
 @Serializable
 private data class TmdbFindResponse(
@@ -102,6 +103,18 @@ private data class TmdbVideoDto(
 private data class TmdbVideosDto(val results: List<TmdbVideoDto> = emptyList())
 
 @Serializable
+private data class TmdbLogoDto(
+    @SerialName("file_path") val filePath: String? = null,
+    @SerialName("iso_639_1") val iso6391: String? = null,
+    @SerialName("vote_average") val voteAverage: Double = 0.0
+)
+
+@Serializable
+private data class TmdbImagesDto(
+    val logos: List<TmdbLogoDto> = emptyList()
+)
+
+@Serializable
 private data class TmdbSeasonSummaryDto(
     @SerialName("season_number") val seasonNumber: Int = 1
 )
@@ -124,6 +137,7 @@ private data class TmdbDetailDto(
     val credits: TmdbCreditsDto? = null,
     val videos: TmdbVideosDto? = null,
     @SerialName("external_ids") val externalIds: TmdbExternalIdsDto? = null,
+    val images: TmdbImagesDto? = null,
     val seasons: List<TmdbSeasonSummaryDto> = emptyList()
 )
 
@@ -146,6 +160,36 @@ class TmdbClient(
     private val okHttpClient: OkHttpClient,
     private val json: Json
 ) {
+    private val logoCache = ConcurrentHashMap<String, String>()
+
+    suspend fun fetchLogoUrl(apiKey: String, tmdbId: Int, type: MediaType): String? = withContext(Dispatchers.IO) {
+        if (apiKey.isBlank()) return@withContext null
+        val endpointType = if (type == MediaType.SERIES) "tv" else "movie"
+        val cacheKey = "$endpointType:$tmdbId"
+        logoCache[cacheKey]?.let { return@withContext it.ifBlank { null } }
+        val resolved = runCatching {
+            val url = "https://api.themoviedb.org/3/$endpointType/$tmdbId/images?api_key=$apiKey&include_image_language=en,hi,null"
+            val images = json.decodeFromString<TmdbImagesDto>(getString(url))
+            pickBestLogo(images.logos)
+        }.getOrNull()
+        logoCache[cacheKey] = resolved.orEmpty()
+        resolved
+    }
+
+    private fun pickBestLogo(logos: List<TmdbLogoDto>): String? {
+        val best = logos
+            .filter { !it.filePath.isNullOrBlank() && !it.filePath.endsWith(".svg", ignoreCase = true) }
+            .maxByOrNull { logo ->
+                val langScore = when (logo.iso6391?.lowercase()) {
+                    "en" -> 300.0
+                    "hi" -> 200.0
+                    null, "" -> 100.0
+                    else -> 10.0
+                }
+                langScore + logo.voteAverage
+            } ?: return null
+        return "$IMAGE_W500${best.filePath}"
+    }
     suspend fun fetchTrending(apiKey: String, mediaType: String): List<MediaItem> =
         fetchList("https://api.themoviedb.org/3/trending/$mediaType/week?api_key=$apiKey", mediaType)
 
@@ -183,15 +227,19 @@ class TmdbClient(
         if (apiKey.isBlank()) return@withContext null
         runCatching {
             val endpointType = if (type == MediaType.SERIES) "tv" else "movie"
-            val url = "https://api.themoviedb.org/3/$endpointType/$tmdbId?api_key=$apiKey&append_to_response=credits,videos,external_ids"
+            val url = "https://api.themoviedb.org/3/$endpointType/$tmdbId?api_key=$apiKey&append_to_response=credits,videos,external_ids,images&include_image_language=en,hi,null"
             val detail = json.decodeFromString<TmdbDetailDto>(getString(url))
             val imdbId = detail.externalIds?.imdbId
+            val logoUrl = pickBestLogo(detail.images?.logos.orEmpty())
+                ?: imdbId?.takeIf { it.startsWith("tt") }?.let { "https://images.metahub.space/logo/medium/$it/img" }
+            if (!logoUrl.isNullOrBlank()) logoCache["$endpointType:$tmdbId"] = logoUrl
             val item = MediaItem(
                 id = imdbId ?: "tmdb:$tmdbId",
                 title = detail.title ?: detail.name ?: "Untitled",
                 type = type,
                 posterUrl = detail.posterPath?.let { "$IMAGE_W500$it" },
                 backdropUrl = detail.backdropPath?.let { "$IMAGE_ORIGINAL$it" },
+                logoUrl = logoUrl,
                 overview = detail.overview,
                 year = (detail.releaseDate ?: detail.firstAirDate)?.take(4),
                 rating = detail.voteAverage,

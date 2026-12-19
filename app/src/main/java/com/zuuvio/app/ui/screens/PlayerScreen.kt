@@ -3,7 +3,6 @@ package com.zuuvio.app.ui.screens
 import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.Context
-import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Color as AndroidColor
 import android.media.AudioManager
@@ -17,41 +16,32 @@ import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -60,43 +50,30 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Audiotrack
-import androidx.compose.material.icons.rounded.BrightnessHigh
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Forward30
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Replay30
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.VideoLibrary
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.ui.layout.ContentScale
-import coil.compose.AsyncImage
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -106,15 +83,18 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -152,32 +132,26 @@ import com.zuuvio.app.data.reikai.ZuuvioHaptics
 import com.zuuvio.app.model.AppSettings
 import com.zuuvio.app.model.AspectMode
 import com.zuuvio.app.model.Episode
-import com.zuuvio.app.model.SkipKind
 import com.zuuvio.app.model.StreamSource
 import com.zuuvio.app.model.SubtitleTrack
-import com.zuuvio.app.ui.theme.NuvioSecondary
-import com.zuuvio.app.ui.theme.NuvioSurface
-import com.zuuvio.app.ui.theme.NuvioSurfaceElevated
-import com.zuuvio.app.ui.theme.NuvioTextPrimary
+import com.zuuvio.app.ui.components.MediaTitleLogoOrText
 import com.zuuvio.app.ui.theme.NuvioTextSecondary
 import com.zuuvio.app.ui.viewmodel.PlaybackSession
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 private enum class PlayerSheet {
-    NONE, AUDIO, SUBTITLES, SPEED, SOURCES, EPISODES, INFO
+    NONE, AUDIO, SUBTITLES, SOURCES, EPISODES, INFO
 }
 
-private data class TrackOption(
-    val group: Tracks.Group,
-    val trackIndex: Int,
-    val label: String,
-    val selected: Boolean
-)
+private enum class DragGestureMode {
+    HORIZONTAL_SEEK, BRIGHTNESS, VOLUME
+}
 
 @kotlin.OptIn(ExperimentalLayoutApi::class)
 @OptIn(UnstableApi::class)
@@ -250,7 +224,7 @@ fun PlayerScreen(
                 .background(Color.Black),
             contentAlignment = Alignment.Center
         ) {
-            LiquidGlassIconButton(
+            NuvioGlassCircleButton(
                 icon = Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = "Back",
                 onClick = {
@@ -356,17 +330,26 @@ private fun PlayerContent(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    val density = LocalDensity.current
     val activity = context as? Activity
     val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
 
     var isPlaying by remember { mutableStateOf(true) }
     var isBuffering by remember { mutableStateOf(true) }
     var currentPosMs by remember { mutableLongStateOf(session.startPositionMs) }
+    var bufferedPosMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var showControls by remember { mutableStateOf(true) }
     var isLocked by remember { mutableStateOf(false) }
+    var showLockedOverlay by remember { mutableStateOf(false) }
     var activeSheet by remember { mutableStateOf(PlayerSheet.NONE) }
+    var showSpeedPopup by remember { mutableStateOf(false) }
+    var showRemainingTime by remember { mutableStateOf(false) }
+    var isTimelineTouching by remember { mutableStateOf(false) }
+
     var playbackSpeed by remember(settings.defaultPlaybackSpeed) { mutableFloatStateOf(settings.defaultPlaybackSpeed) }
+    var holdToSpeedActive by remember { mutableStateOf(false) }
+    var nightModeActive by remember(settings.nightModeAudio) { mutableStateOf(settings.nightModeAudio) }
     var resizeModeIndex by remember(settings.defaultAspectMode) {
         mutableIntStateOf(
             when (settings.defaultAspectMode) {
@@ -376,20 +359,22 @@ private fun PlayerContent(
             }
         )
     }
+
     var subtitleSizeSp by remember(settings.subtitleFontSizeSp) { mutableFloatStateOf(settings.subtitleFontSizeSp) }
+    var subtitleColor by remember(settings.subtitleColorPreset) { mutableStateOf(settings.subtitleColorPreset) }
     var subtitleDelayMs by remember(settings.subtitleDelayMs) { mutableLongStateOf(settings.subtitleDelayMs) }
     var interactionTick by remember { mutableIntStateOf(0) }
 
-    // Gesture HUD state
-    var seekFeedbackText by remember { mutableStateOf<String?>(null) }
-    var brightnessHud by remember { mutableFloatStateOf(-1f) }
-    var volumeHud by remember { mutableFloatStateOf(-1f) }
+    // Nuvio Unified Gesture Feedback & Live Seek Preview
+    var gestureFeedback by remember { mutableStateOf<NuvioGestureFeedback?>(null) }
+    var horizontalSeekPreviewMs by remember { mutableStateOf<Long?>(null) }
     var loudnessEnhancer by remember { mutableStateOf<LoudnessEnhancer?>(null) }
-    var codecSummary by remember { mutableStateOf("Loading stream info...") }
+    var volumeBoostPct by remember { mutableIntStateOf(100) }
     var failoverBanner by remember { mutableStateOf<String?>(null) }
     var currentTracks by remember { mutableStateOf(Tracks.EMPTY) }
     var panelSeason by remember(session.season) { mutableIntStateOf(session.season ?: 1) }
     var liveResumePosMs by remember(playableUrl) { mutableLongStateOf(session.startPositionMs) }
+
     val inPip = activity?.isInPictureInPictureMode == true
 
     val resizeModes = listOf(
@@ -399,12 +384,10 @@ private fun PlayerContent(
     )
     val seekStepMs = settings.seekIntervalSeconds.coerceIn(5, 60) * 1000L
 
-    // Next episode resolution
     val nextEpisode = remember(session.episodesBySeason, session.season, session.episode) {
         val s = session.season ?: return@remember null
         val e = session.episode ?: return@remember null
-        val currentSeasonEps = session.episodesBySeason[s].orEmpty()
-        currentSeasonEps.firstOrNull { it.number == e + 1 }
+        session.episodesBySeason[s].orEmpty().firstOrNull { it.number == e + 1 }
             ?: session.episodesBySeason[s + 1]?.firstOrNull()
     }
 
@@ -494,11 +477,28 @@ private fun PlayerContent(
             }
     }
 
+    // Apply Night Mode audio gentle amplification when toggled
+    LaunchedEffect(nightModeActive, exoPlayer) {
+        if (nightModeActive) {
+            runCatching {
+                val sid = exoPlayer.audioSessionId
+                if (sid != C.AUDIO_SESSION_ID_UNSET && volumeBoostPct <= 100) {
+                    val enh = loudnessEnhancer ?: LoudnessEnhancer(sid).also { loudnessEnhancer = it }
+                    enh.setTargetGain(450)
+                    enh.enabled = true
+                }
+            }
+        } else if (volumeBoostPct <= 100) {
+            runCatching { loudnessEnhancer?.enabled = false }
+        }
+    }
+
     BackHandler {
         when {
+            showSpeedPopup -> showSpeedPopup = false
             activeSheet != PlayerSheet.NONE -> activeSheet = PlayerSheet.NONE
             isLocked -> {
-                showControls = true
+                showLockedOverlay = true
                 interactionTick++
             }
             else -> {
@@ -508,7 +508,7 @@ private fun PlayerContent(
         }
     }
 
-    // Keep screen awake whenever video is playing or buffering; clear when paused cleanly
+    // Keep screen awake whenever video is playing or buffering
     LaunchedEffect(isPlaying, isBuffering, activity) {
         val keepOn = isPlaying || isBuffering
         view.keepScreenOn = keepOn
@@ -519,7 +519,7 @@ private fun PlayerContent(
         }
     }
 
-    // Fullscreen system bars, landscape lock & brightness preservation
+    // Fullscreen system bars, landscape orientation & brightness preservation
     DisposableEffect(exoPlayer) {
         val originalOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         val originalBrightness = activity?.window?.attributes?.screenBrightness
@@ -545,22 +545,6 @@ private fun PlayerContent(
                 if (exoPlayer.duration > 0L) {
                     durationMs = exoPlayer.duration
                 }
-                val vFmt = exoPlayer.videoFormat
-                val aFmt = exoPlayer.audioFormat
-                codecSummary = buildString {
-                    appendLine("Title: ${session.title}")
-                    if (vFmt != null) {
-                        appendLine("Video: ${vFmt.width}x${vFmt.height} @ ${if (vFmt.frameRate > 0) "${vFmt.frameRate.toInt()}fps" else "auto"} (${vFmt.sampleMimeType ?: "?"})")
-                    } else {
-                        appendLine("Video: initializing...")
-                    }
-                    if (aFmt != null) {
-                        appendLine("Audio: ${aFmt.sampleMimeType ?: "?"} • ${aFmt.channelCount}ch • ${aFmt.sampleRate}Hz")
-                    }
-                    appendLine("Hardware Accel: ${if (settings.hardwareAcceleration) "Enabled" else "Software"}")
-                    append("Source: ${Uri.parse(session.streamUrl).host ?: "Local/Stream"}")
-                }
-
                 if (playbackState == Player.STATE_ENDED && settings.autoPlayNextEpisode && nextEpisode != null) {
                     onSelectEpisode(nextEpisode)
                 }
@@ -606,11 +590,12 @@ private fun PlayerContent(
         }
     }
 
-    // Progress polling
+    // Progress & buffer polling
     LaunchedEffect(exoPlayer) {
         while (true) {
             val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
             currentPosMs = pos
+            bufferedPosMs = exoPlayer.bufferedPosition.coerceAtLeast(0L)
             if (pos > 0L) liveResumePosMs = pos
             if (exoPlayer.duration > 0L) {
                 durationMs = exoPlayer.duration
@@ -620,31 +605,28 @@ private fun PlayerContent(
         }
     }
 
-    // Auto-hide controls after configured delay
-    LaunchedEffect(showControls, isPlaying, activeSheet, interactionTick, settings.controlsHideDelaySeconds) {
-        if (showControls && isPlaying && activeSheet == PlayerSheet.NONE) {
+    // Auto-hide controls & locked overlay
+    LaunchedEffect(showControls, isPlaying, activeSheet, showSpeedPopup, isTimelineTouching, interactionTick, settings.controlsHideDelaySeconds) {
+        if (showControls && isPlaying && activeSheet == PlayerSheet.NONE && !showSpeedPopup && !isTimelineTouching) {
             delay(settings.controlsHideDelaySeconds.coerceIn(2, 15) * 1000L)
             showControls = false
         }
     }
+    LaunchedEffect(showLockedOverlay, isLocked, interactionTick) {
+        if (isLocked && showLockedOverlay) {
+            delay(3000L)
+            showLockedOverlay = false
+        }
+    }
 
-    // Clear gesture HUDs automatically
-    LaunchedEffect(seekFeedbackText) {
-        if (seekFeedbackText != null) {
-            delay(900L)
-            seekFeedbackText = null
-        }
-    }
-    LaunchedEffect(brightnessHud) {
-        if (brightnessHud >= 0f) {
-            delay(1100L)
-            brightnessHud = -1f
-        }
-    }
-    LaunchedEffect(volumeHud) {
-        if (volumeHud >= 0f) {
-            delay(1100L)
-            volumeHud = -1f
+    // Clear transient gesture feedback automatically (when not holding 2x speed or dragging seek)
+    LaunchedEffect(gestureFeedback, holdToSpeedActive, horizontalSeekPreviewMs) {
+        val current = gestureFeedback
+        if (current != null && !holdToSpeedActive && horizontalSeekPreviewMs == null) {
+            delay(1050L)
+            if (gestureFeedback == current && !holdToSpeedActive && horizontalSeekPreviewMs == null) {
+                gestureFeedback = null
+            }
         }
     }
     LaunchedEffect(failoverBanner) {
@@ -660,7 +642,6 @@ private fun PlayerContent(
         }
     }
 
-    // Clock + Ends At calculation (matches Nuvio's PlayerClockEndTimeOverlay)
     var currentClock by remember { mutableStateOf("--:--") }
     var endsAtClock by remember { mutableStateOf("--:--") }
     LaunchedEffect(currentPosMs, durationMs, playbackSpeed) {
@@ -673,73 +654,267 @@ private fun PlayerContent(
         }
     }
 
+    val latestIsLocked = rememberUpdatedState(isLocked)
+    val latestHoldActive = rememberUpdatedState(holdToSpeedActive)
+    val latestPosMs = rememberUpdatedState(currentPosMs)
+    val latestDurationMs = rememberUpdatedState(durationMs)
+    val latestPlaybackSpeed = rememberUpdatedState(playbackSpeed)
+    val sideEdgeExclusionPx = with(density) { 28.dp.toPx() }
+    val horizontalBackEdgePx = with(density) { 24.dp.toPx() }
+
+    val displayedTimelinePos = horizontalSeekPreviewMs ?: currentPosMs
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .pointerInput(isLocked, settings.seekIntervalSeconds) {
+            // 1. Tap / Double-Tap / Long-Press 2x Hold-to-Speed gestures
+            .pointerInput(settings.seekIntervalSeconds, settings.enableDoubleTapSeek) {
                 detectTapGestures(
+                    onPress = {
+                        tryAwaitRelease()
+                        if (latestHoldActive.value) {
+                            holdToSpeedActive = false
+                            exoPlayer.setPlaybackSpeed(latestPlaybackSpeed.value)
+                            gestureFeedback = null
+                        }
+                    },
                     onTap = {
-                        interactionTick++
-                        showControls = !showControls
+                        if (latestIsLocked.value) {
+                            showLockedOverlay = !showLockedOverlay
+                            interactionTick++
+                        } else if (showSpeedPopup) {
+                            showSpeedPopup = false
+                        } else {
+                            interactionTick++
+                            showControls = !showControls
+                        }
                     },
                     onDoubleTap = { offset ->
-                        if (isLocked || !settings.enableDoubleTapSeek) return@detectTapGestures
+                        if (latestIsLocked.value || !settings.enableDoubleTapSeek) return@detectTapGestures
                         interactionTick++
                         val isLeft = offset.x < size.width / 2f
-                        if (isLeft) {
-                            exoPlayer.seekTo((exoPlayer.currentPosition - seekStepMs).coerceAtLeast(0L))
-                            seekFeedbackText = "-${settings.seekIntervalSeconds}s"
+                        val newPos = if (isLeft) {
+                            (exoPlayer.currentPosition - seekStepMs).coerceAtLeast(0L)
                         } else {
-                            exoPlayer.seekTo(exoPlayer.currentPosition + seekStepMs)
-                            seekFeedbackText = "+${settings.seekIntervalSeconds}s"
+                            val d = exoPlayer.duration
+                            if (d > 0L) (exoPlayer.currentPosition + seekStepMs).coerceAtMost(d)
+                            else exoPlayer.currentPosition + seekStepMs
+                        }
+                        exoPlayer.seekTo(newPos)
+                        currentPosMs = newPos
+                        val deltaSec = seekStepMs / 1000L
+                        gestureFeedback = NuvioGestureFeedback(
+                            kind = NuvioGestureFeedbackKind.SEEK,
+                            primaryText = if (isLeft) "-${deltaSec}s" else "+${deltaSec}s"
+                        )
+                    },
+                    onLongPress = {
+                        if (latestIsLocked.value) {
+                            showLockedOverlay = true
+                            interactionTick++
+                        } else {
+                            holdToSpeedActive = true
+                            exoPlayer.setPlaybackSpeed(2.0f)
+                            gestureFeedback = NuvioGestureFeedback(
+                                kind = NuvioGestureFeedbackKind.SPEED,
+                                primaryText = "2.0x",
+                                secondaryText = "Speed"
+                            )
                         }
                     }
                 )
             }
-            .pointerInput(isLocked, settings.enableBrightnessGesture, settings.enableVolumeGesture, settings.volumeBoostEnabled) {
-                if (isLocked || (!settings.enableBrightnessGesture && !settings.enableVolumeGesture)) return@pointerInput
-                var startX = 0f
-                var brightnessValue = activity?.window?.attributes?.screenBrightness?.takeIf { it >= 0f } ?: 0.5f
+            // 2. Vertical Left=Brightness, Vertical Right=Volume(up to 200%), Horizontal=Swipe-to-Seek
+            .pointerInput(
+                settings.enableBrightnessGesture,
+                settings.enableVolumeGesture,
+                settings.volumeBoostEnabled
+            ) {
                 var maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
                 var volFraction = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVol
                 val maxBoostFraction = if (settings.volumeBoostEnabled) 2.0f else 1.0f
 
-                detectVerticalDragGestures(
-                    onDragStart = { offset ->
-                        startX = offset.x
-                        brightnessValue = activity?.window?.attributes?.screenBrightness?.takeIf { it >= 0f } ?: 0.5f
-                        maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-                        val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVol
-                        if (volFraction <= 1.0f || curVol < 0.98f) volFraction = curVol
-                    },
-                    onVerticalDrag = { _, dragAmount ->
-                        val delta = -dragAmount / (size.height.coerceAtLeast(1) * 0.7f)
-                        if (startX < size.width / 2f && settings.enableBrightnessGesture) {
-                            brightnessValue = (brightnessValue + delta).coerceIn(0.02f, 1.0f)
-                            activity?.window?.let { win ->
-                                val lp = win.attributes
-                                lp.screenBrightness = brightnessValue
-                                win.attributes = lp
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    if (latestIsLocked.value) {
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!ch.pressed) break
+                            ch.consume()
+                        }
+                        return@awaitEachGesture
+                    }
+
+                    val width = size.width.toFloat().coerceAtLeast(1f)
+                    val height = size.height.toFloat().coerceAtLeast(1f)
+                    val edgeY = sideEdgeExclusionPx.coerceAtMost(height * 0.25f)
+                    val edgeX = horizontalBackEdgePx.coerceAtMost(width * 0.20f)
+                    val inTopBottomEdge = down.position.y <= edgeY || down.position.y >= height - edgeY
+                    val inBackEdge = down.position.x <= edgeX || down.position.x >= width - edgeX
+
+                    val regionMode = when {
+                        inTopBottomEdge -> null
+                        down.position.x < width * 0.35f && settings.enableBrightnessGesture -> DragGestureMode.BRIGHTNESS
+                        down.position.x > width * 0.65f && settings.enableVolumeGesture -> DragGestureMode.VOLUME
+                        else -> null
+                    }
+
+                    val initBrightness = activity?.window?.attributes?.screenBrightness?.takeIf { it >= 0f } ?: 0.5f
+                    maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                    val curSysVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVol
+                    if (volFraction <= 1.0f || curSysVol < 0.98f) volFraction = curSysVol
+                    val initVol = volFraction
+
+                    var totalDx = 0f
+                    var totalDy = 0f
+                    var activationDy = 0f
+                    var activeMode: DragGestureMode? = null
+                    val seekBaselineMs = latestPosMs.value
+                    var previewMs = seekBaselineMs
+                    var pinched = false
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (event.changes.count { it.pressed } > 1) {
+                            pinched = true
+                            break
+                        }
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+
+                        val delta = change.position - change.previousPosition
+                        totalDx += delta.x
+                        totalDy += delta.y
+
+                        if (activeMode == null) {
+                            if (latestHoldActive.value) continue
+                            val slop = viewConfiguration.touchSlop
+                            val horizDom = !inBackEdge && abs(totalDx) > slop * 2.0f && abs(totalDx) > abs(totalDy) * 1.5f
+                            val vertDom = abs(totalDy) > maxOf(slop * 1.8f, height * 0.04f) && abs(totalDy) > abs(totalDx) * 1.3f
+
+                            activeMode = when {
+                                horizDom -> DragGestureMode.HORIZONTAL_SEEK
+                                vertDom && regionMode == DragGestureMode.BRIGHTNESS -> {
+                                    activationDy = totalDy
+                                    DragGestureMode.BRIGHTNESS
+                                }
+                                vertDom && regionMode == DragGestureMode.VOLUME -> {
+                                    activationDy = totalDy
+                                    DragGestureMode.VOLUME
+                                }
+                                else -> null
                             }
-                            brightnessHud = brightnessValue
-                        } else if (startX >= size.width / 2f && settings.enableVolumeGesture) {
-                            volFraction = (volFraction + delta).coerceIn(0f, maxBoostFraction)
-                            val sysVol = (volFraction.coerceAtMost(1f) * maxVol).roundToInt()
-                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, sysVol, 0)
-                            val boostGainMb = ((volFraction - 1f).coerceAtLeast(0f) * 1500f).toInt()
-                            runCatching {
-                                val sid = exoPlayer.audioSessionId
-                                if (sid != C.AUDIO_SESSION_ID_UNSET) {
-                                    val enh = loudnessEnhancer ?: LoudnessEnhancer(sid).also { loudnessEnhancer = it }
-                                    enh.setTargetGain(boostGainMb)
-                                    enh.enabled = boostGainMb > 0
+
+                            if (activeMode == null) {
+                                if (totalDx * totalDx + totalDy * totalDy > slop * slop) {
+                                    change.consume()
+                                }
+                                continue
+                            }
+                        }
+
+                        when (activeMode) {
+                            DragGestureMode.HORIZONTAL_SEEK -> {
+                                val dur = latestDurationMs.value
+                                val sensSec = when {
+                                    dur >= 3_600_000L -> 120f
+                                    dur >= 1_800_000L -> 90f
+                                    else -> 60f
+                                }
+                                val offsetMs = ((totalDx / width) * sensSec * 1000f).roundToLong()
+                                val target = (seekBaselineMs + offsetMs).let { raw ->
+                                    if (dur > 0L) raw.coerceIn(0L, dur) else raw.coerceAtLeast(0L)
+                                }
+                                previewMs = target
+                                horizontalSeekPreviewMs = target
+                                val diffSec = ((target - seekBaselineMs) / 1000f).roundToInt()
+                                val diffSign = if (diffSec >= 0) "+${diffSec}s" else "${diffSec}s"
+                                gestureFeedback = NuvioGestureFeedback(
+                                    kind = NuvioGestureFeedbackKind.SEEK,
+                                    primaryText = formatPlayerClockMs(target),
+                                    secondaryText = diffSign
+                                )
+                            }
+
+                            DragGestureMode.BRIGHTNESS -> {
+                                val activeDy = totalDy - activationDy
+                                val frac = (initBrightness + (-activeDy / height) * 1.35f).coerceIn(0.02f, 1.0f)
+                                activity?.window?.let { win ->
+                                    val lp = win.attributes
+                                    lp.screenBrightness = frac
+                                    win.attributes = lp
+                                }
+                                gestureFeedback = NuvioGestureFeedback(
+                                    kind = NuvioGestureFeedbackKind.BRIGHTNESS,
+                                    level = frac
+                                )
+                            }
+
+                            DragGestureMode.VOLUME -> {
+                                val activeDy = totalDy - activationDy
+                                val frac = (initVol + (-activeDy / height) * 1.35f).coerceIn(0f, maxBoostFraction)
+                                volFraction = frac
+                                volumeBoostPct = (frac * 100f).roundToInt()
+                                val sysVol = (frac.coerceAtMost(1f) * maxVol).roundToInt()
+                                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, sysVol, 0)
+                                val boostMb = ((frac - 1f).coerceAtLeast(0f) * 1500f).toInt()
+                                runCatching {
+                                    val sid = exoPlayer.audioSessionId
+                                    if (sid != C.AUDIO_SESSION_ID_UNSET) {
+                                        val enh = loudnessEnhancer ?: LoudnessEnhancer(sid).also { loudnessEnhancer = it }
+                                        enh.setTargetGain(boostMb)
+                                        enh.enabled = boostMb > 0
+                                    }
+                                }
+                                gestureFeedback = NuvioGestureFeedback(
+                                    kind = NuvioGestureFeedbackKind.VOLUME,
+                                    level = frac
+                                )
+                            }
+                        }
+                        change.consume()
+                    }
+
+                    if (pinched) {
+                        horizontalSeekPreviewMs = null
+                        gestureFeedback = null
+                    } else if (activeMode == DragGestureMode.HORIZONTAL_SEEK && !latestHoldActive.value) {
+                        exoPlayer.seekTo(previewMs)
+                        currentPosMs = previewMs
+                        horizontalSeekPreviewMs = null
+                        gestureFeedback = null
+                    }
+                }
+            }
+            // 3. Two-finger Pinch to Zoom (Fit / Fill / Zoom)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var pinchScale = 1f
+                    var committedPinch = false
+                    do {
+                        val event = awaitPointerEvent()
+                        val multi = event.changes.count { it.pressed } > 1
+                        if (multi && !latestIsLocked.value) {
+                            val z = event.calculateZoom()
+                            if (z.isFinite() && z > 0f && z != 1f) {
+                                pinchScale *= z
+                                if (!committedPinch && pinchScale > 1.16f) {
+                                    resizeModeIndex = 2 // Zoom
+                                    committedPinch = true
+                                    gestureFeedback = NuvioGestureFeedback(NuvioGestureFeedbackKind.ZOOM, primaryText = "Zoom")
+                                } else if (!committedPinch && pinchScale < 0.86f) {
+                                    resizeModeIndex = 0 // Fit
+                                    committedPinch = true
+                                    gestureFeedback = NuvioGestureFeedback(NuvioGestureFeedbackKind.ZOOM, primaryText = "Fit")
                                 }
                             }
-                            volumeHud = volFraction
+                            event.changes.forEach { it.consume() }
                         }
-                    }
-                )
+                    } while (event.changes.any { it.pressed })
+                }
             }
     ) {
         AndroidView(
@@ -768,7 +943,7 @@ private fun PlayerContent(
                     setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, subtitleSizeSp)
                     setStyle(
                         CaptionStyleCompat(
-                            settings.subtitleColorPreset.colorInt,
+                            subtitleColor.colorInt,
                             bgColor,
                             AndroidColor.TRANSPARENT,
                             CaptionStyleCompat.EDGE_TYPE_OUTLINE,
@@ -788,55 +963,20 @@ private fun PlayerContent(
             )
         }
 
-        // Double-tap Seek HUD
-        seekFeedbackText?.let { feedback ->
-            Surface(
-                color = Color.Black.copy(alpha = 0.72f),
-                shape = CircleShape,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
-            ) {
-                Text(
-                    text = feedback,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
-                )
-            }
+        // Official Nuvio Gesture Feedback Overlay (6dp side bars & top-center shadow text)
+        if (!inPip) {
+            NuvioPlayerGestureOverlay(feedback = gestureFeedback)
         }
 
-        // Brightness / Volume Swipe HUD
-        if (brightnessHud >= 0f) {
-            GestureLevelHud(
-                icon = Icons.Rounded.BrightnessHigh,
-                label = "${(brightnessHud * 100).roundToInt()}%",
-                fraction = brightnessHud,
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .padding(start = 28.dp)
-            )
-        }
-        if (volumeHud >= 0f) {
-            GestureLevelHud(
-                icon = Icons.Rounded.VolumeUp,
-                label = "${(volumeHud * 100).roundToInt()}%",
-                fraction = volumeHud.coerceIn(0f, 1f),
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 28.dp)
-            )
-        }
-
-        // Failover / Status HUD
+        // Failover Banner
         failoverBanner?.let { msg ->
             Surface(
                 color = Color.Black.copy(alpha = 0.78f),
                 shape = CircleShape,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 74.dp)
+                    .statusBarsPadding()
+                    .padding(top = 66.dp)
                     .border(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f), CircleShape)
             ) {
                 Text(
@@ -848,7 +988,7 @@ private fun PlayerContent(
             }
         }
 
-        // Real SkipTimes Intro / Recap / Outro Overlay (TheIntroDB + IntroDB), with fallback intro heuristic
+        // Skip Segments & Next Episode Floating Pill
         val activeSkip = session.skipSegments.firstOrNull { seg ->
             currentPosMs in seg.startMs..(seg.endMs - 1_500L)
         }
@@ -864,7 +1004,8 @@ private fun PlayerContent(
                 shape = CircleShape,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 24.dp, bottom = if (showControls) 128.dp else 28.dp)
+                    .navigationBarsPadding()
+                    .padding(end = 24.dp, bottom = if (showControls) 142.dp else 28.dp)
                     .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.75f), CircleShape)
             ) {
                 Icon(Icons.Rounded.FastForward, contentDescription = null, tint = Color.White)
@@ -881,7 +1022,8 @@ private fun PlayerContent(
                 shape = CircleShape,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 24.dp, bottom = if (showControls) 128.dp else 28.dp)
+                    .navigationBarsPadding()
+                    .padding(end = 24.dp, bottom = if (showControls) 142.dp else 28.dp)
                     .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
             ) {
                 Icon(Icons.Rounded.FastForward, contentDescription = null, tint = Color.White)
@@ -890,7 +1032,6 @@ private fun PlayerContent(
             }
         }
 
-        // Next Episode Floating Pill near end of episode
         val remainingMs = (durationMs - currentPosMs).coerceAtLeast(0L)
         val nextPromptMs = settings.nextEpisodePromptSeconds.coerceIn(10, 90) * 1000L
         if (!inPip && !isLocked && activeSkip == null && settings.showNextEpisodeButton && nextEpisode != null && durationMs > 60_000L && remainingMs in 1_000L..nextPromptMs) {
@@ -900,7 +1041,8 @@ private fun PlayerContent(
                 shape = CircleShape,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 24.dp, bottom = if (showControls) 128.dp else 28.dp)
+                    .navigationBarsPadding()
+                    .padding(end = 24.dp, bottom = if (showControls) 142.dp else 28.dp)
             ) {
                 Icon(Icons.Rounded.SkipNext, contentDescription = null)
                 Spacer(Modifier.width(4.dp))
@@ -908,151 +1050,82 @@ private fun PlayerContent(
             }
         }
 
-        // Locked Mode Minimal Unlock Pill
-        if (!inPip && isLocked && showControls) {
-            Surface(
-                color = Color.Black.copy(alpha = 0.7f),
-                shape = CircleShape,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 20.dp)
-                    .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
-                    .clickable {
-                        isLocked = false
-                        interactionTick++
-                    }
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(Icons.Rounded.Lock, contentDescription = "Unlock", tint = Color.White, modifier = Modifier.size(18.dp))
-                    Text("Screen Locked • Tap to Unlock", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        // Official Nuvio Locked Overlay
+        if (!inPip) {
+            NuvioLockedOverlay(
+                visible = isLocked && showLockedOverlay,
+                displayedPositionMs = currentPosMs,
+                durationMs = durationMs,
+                bufferedPositionMs = bufferedPosMs,
+                showRemainingTime = showRemainingTime,
+                onUnlock = {
+                    isLocked = false
+                    showLockedOverlay = false
+                    showControls = true
+                    interactionTick++
                 }
-            }
+            )
         }
 
-        // Full Nuvio Player Controls Overlay
+        // Official Nuvio Main Player Controls Overlay
         AnimatedVisibility(
-            visible = !inPip && showControls && !isLocked,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            visible = !inPip && showControls && !isLocked && activeSheet == PlayerSheet.NONE,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(180)),
             modifier = Modifier.fillMaxSize()
         ) {
+            val scrubFadeAlpha by animateFloatAsState(
+                targetValue = if (isTimelineTouching) 0f else 1f,
+                animationSpec = tween(150),
+                label = "nuvioScrubFade"
+            )
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0.0f to Color.Black.copy(alpha = 0.72f),
-                            0.3f to Color.Black.copy(alpha = 0.25f),
-                            0.7f to Color.Black.copy(alpha = 0.25f),
-                            1.0f to Color.Black.copy(alpha = 0.85f)
+                            0.0f to Color.Black.copy(alpha = 0.68f),
+                            0.28f to Color.Black.copy(alpha = 0.16f),
+                            0.68f to Color.Black.copy(alpha = 0.18f),
+                            1.0f to Color.Black.copy(alpha = 0.84f)
                         )
                     )
             ) {
-                // Top Control Row
-                Row(
+                // Top Overlay: Clock Card (left) / Status Pill (center) / Glass Circle Icons (right)
+                Box(
                     modifier = Modifier
+                        .align(Alignment.TopCenter)
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .statusBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 12.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        LiquidGlassIconButton(
-                            icon = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            onClick = onBack
+                    if (settings.showPlayerClockEndTime && !settings.showPlayerStatusOverlay && durationMs > 0L) {
+                        NuvioClockEndTimeCard(
+                            currentClock = currentClock,
+                            endsAtClock = endsAtClock,
+                            modifier = Modifier.align(Alignment.TopStart)
                         )
-                        Column {
-                            Text(
-                                text = session.title,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = NuvioTextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = session.subtitleLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = NuvioTextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                    }
+
+                    if (settings.showPlayerStatusOverlay) {
+                        NuvioDeviceStatusPill(
+                            currentClock = currentClock,
+                            endsAtClock = endsAtClock,
+                            hasDuration = durationMs > 0L,
+                            modifier = Modifier.align(Alignment.TopCenter)
+                        )
                     }
 
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.align(Alignment.TopEnd),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Clock & End Time Pill (Nuvio PlayerClockEndTimeOverlay)
-                        if (settings.showPlayerStatusOverlay) {
-                            val fmt = exoPlayer.videoFormat
-                            val statusText = listOfNotNull(
-                                fmt?.let { "${it.height}p" },
-                                "${playbackSpeed}x",
-                                if (isBuffering) "Buffering" else null
-                            ).joinToString(" • ")
-                            if (statusText.isNotBlank()) {
-                                Surface(
-                                    color = Color.Black.copy(alpha = 0.58f),
-                                    shape = CircleShape,
-                                    modifier = Modifier.border(0.75.dp, Color.White.copy(alpha = 0.2f), CircleShape)
-                                ) {
-                                    Text(
-                                        text = statusText,
-                                        color = Color.White,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        if (settings.showPlayerClockEndTime && durationMs > 0L) {
-                            Surface(
-                                color = Color.Black.copy(alpha = 0.58f),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.border(
-                                    0.75.dp,
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                                    RoundedCornerShape(12.dp)
-                                )
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                    horizontalAlignment = Alignment.End
-                                ) {
-                                    Text(currentClock, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                    Text("Ends at $endsAtClock", color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp)
-                                }
-                            }
-                        }
-
-                        if (!settings.hidePlayerLockButton) {
-                            LiquidGlassIconButton(
-                                icon = Icons.Rounded.LockOpen,
-                                contentDescription = "Lock Screen",
-                                onClick = {
-                                    isLocked = true
-                                    showControls = true
-                                }
-                            )
-                        }
-
                         if (settings.useMiniPlayer) {
-                            LiquidGlassIconButton(
+                            NuvioGlassCircleButton(
                                 icon = Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = "Minimize to Mini-Player",
+                                contentDescription = "Minimize",
                                 onClick = {
                                     ZuuvioHaptics.perform(view, Haptic.TICK)
                                     onSaveProgress(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
@@ -1060,9 +1133,8 @@ private fun PlayerContent(
                                 }
                             )
                         }
-
                         if (!settings.hidePlayerPipButton && settings.enablePip && activity != null) {
-                            LiquidGlassIconButton(
+                            NuvioGlassCircleButton(
                                 icon = Icons.Rounded.PictureInPictureAlt,
                                 contentDescription = "PiP",
                                 onClick = {
@@ -1073,15 +1145,13 @@ private fun PlayerContent(
                                 }
                             )
                         }
-
-                        LiquidGlassIconButton(
+                        NuvioGlassCircleButton(
                             icon = Icons.Rounded.Info,
-                            contentDescription = "Stream Info",
+                            contentDescription = "Playback Info",
                             onClick = { activeSheet = PlayerSheet.INFO }
                         )
-
                         if (!settings.hidePlayerExternalButton) {
-                            LiquidGlassIconButton(
+                            NuvioGlassCircleButton(
                                 icon = Icons.AutoMirrored.Rounded.OpenInNew,
                                 contentDescription = "External Player",
                                 onClick = {
@@ -1099,695 +1169,492 @@ private fun PlayerContent(
                                 }
                             )
                         }
+                        if (!settings.hidePlayerLockButton) {
+                            NuvioGlassCircleButton(
+                                icon = Icons.Rounded.LockOpen,
+                                contentDescription = "Lock Controls",
+                                onClick = {
+                                    isLocked = true
+                                    showLockedOverlay = true
+                                    showControls = false
+                                    interactionTick++
+                                }
+                            )
+                        }
+                        NuvioGlassCircleButton(
+                            icon = Icons.Rounded.Close,
+                            contentDescription = "Close",
+                            onClick = {
+                                onSaveProgress(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
+                                onBack()
+                            }
+                        )
                     }
                 }
 
-                // Center Transport Buttons (Liquid Glass)
+                // Official Nuvio Center Frosted Glass Transport Cluster (fades cleanly while dragging timeline)
                 val replayIcon = if (settings.seekIntervalSeconds >= 30) Icons.Rounded.Replay30 else Icons.Rounded.Replay10
                 val forwardIcon = if (settings.seekIntervalSeconds >= 30) Icons.Rounded.Forward30 else Icons.Rounded.Forward10
-
                 Row(
-                    modifier = Modifier.align(Alignment.Center),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(bottom = 26.dp)
+                        .graphicsLayer { alpha = scrubFadeAlpha },
                     horizontalArrangement = Arrangement.spacedBy(42.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    NuvioGlassCircleButton(
+                        icon = replayIcon,
+                        contentDescription = "Rewind",
+                        buttonSize = 54.dp,
+                        iconSize = 28.dp,
+                        onClick = {
+                            interactionTick++
+                            exoPlayer.seekTo((exoPlayer.currentPosition - seekStepMs).coerceAtLeast(0L))
+                        }
+                    )
+
                     Box(
                         modifier = Modifier
-                            .size(54.dp)
+                            .size(72.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.14f))
-                            .border(0.75.dp, Color.White.copy(alpha = 0.2f), CircleShape)
+                            .background(Color.White.copy(alpha = 0.16f))
+                            .border(0.75.dp, PlayerGlassRimStroke, CircleShape)
                             .clickable {
+                                ZuuvioHaptics.perform(view, Haptic.CLICK)
                                 interactionTick++
-                                exoPlayer.seekTo((exoPlayer.currentPosition - seekStepMs).coerceAtLeast(0L))
+                                if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(replayIcon, contentDescription = "Rewind", tint = Color.White, modifier = Modifier.size(30.dp))
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = "Play/Pause",
+                            tint = Color.White,
+                            modifier = Modifier.size(38.dp)
+                        )
                     }
 
-                Box(
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(CircleShape)
-                        .background(Color.White)
-                        .clickable {
-                            ZuuvioHaptics.perform(view, Haptic.CLICK)
+                    NuvioGlassCircleButton(
+                        icon = forwardIcon,
+                        contentDescription = "Forward",
+                        buttonSize = 54.dp,
+                        iconSize = 28.dp,
+                        onClick = {
                             interactionTick++
-                            if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = "Play/Pause",
-                        tint = Color.Black,
-                        modifier = Modifier.size(40.dp)
+                            exoPlayer.seekTo(exoPlayer.currentPosition + seekStepMs)
+                        }
                     )
                 }
 
-                    Box(
-                        modifier = Modifier
-                            .size(54.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.14f))
-                            .border(0.75.dp, Color.White.copy(alpha = 0.2f), CircleShape)
-                            .clickable {
-                                interactionTick++
-                                exoPlayer.seekTo(exoPlayer.currentPosition + seekStepMs)
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(forwardIcon, contentDescription = "Forward", tint = Color.White, modifier = Modifier.size(30.dp))
-                    }
-                }
-
-                // Bottom Timeline + Nuvio Action Toolbar
+                // Official Nuvio Bottom Stack: Title/Badges/Episode above Timeline -> Seekbar -> Time + Frosted Bottom Pill Bar
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    val sliderMax = durationMs.coerceAtLeast(1L).toFloat()
-                    Slider(
-                        value = currentPosMs.toFloat().coerceIn(0f, sliderMax),
-                        onValueChange = {
+                    Column(
+                        modifier = Modifier
+                            .padding(horizontal = 2.dp)
+                            .graphicsLayer { alpha = scrubFadeAlpha },
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        MediaTitleLogoOrText(
+                            title = session.title,
+                            logoUrl = session.titleLogoUrl,
+                            maxLogoHeight = 46.dp,
+                            maxLogoWidth = 210.dp
+                        ) {
+                            Text(
+                                text = session.title,
+                                color = Color.White,
+                                fontSize = 21.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val activeStreamQuality = session.availableStreams
+                                .firstOrNull { it.url == session.streamUrl }?.quality
+                                ?: exoPlayer.videoFormat?.height?.takeIf { it > 0 }?.let { "${it}p" }
+                            activeStreamQuality?.let { q ->
+                                Box(
+                                    modifier = Modifier
+                                        .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.35f), CircleShape)
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text(q, color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            if (session.addonName.isNotBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .border(0.75.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                                        .background(Color.White.copy(alpha = 0.10f), CircleShape)
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text(session.addonName, color = Color.White.copy(alpha = 0.9f), fontSize = 10.5.sp, fontWeight = FontWeight.Medium)
+                                }
+                            }
+                        }
+                        if (session.season != null && session.episode != null) {
+                            val epSuffix = session.episodeTitle?.takeIf { it.isNotBlank() }?.let { " • $it" }.orEmpty()
+                            Text(
+                                text = "S${session.season}E${session.episode}$epSuffix",
+                                color = Color.White.copy(alpha = 0.9f),
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    NuvioTimelineTrack(
+                        displayedPositionMs = displayedTimelinePos,
+                        durationMs = durationMs,
+                        bufferedPositionMs = bufferedPosMs,
+                        onScrubChange = { pos ->
                             interactionTick++
-                            exoPlayer.seekTo(it.toLong())
+                            horizontalSeekPreviewMs = pos
                         },
-                        valueRange = 0f..sliderMax,
-                        colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
-                            activeTrackColor = MaterialTheme.colorScheme.primary,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.26f)
-                        ),
-                        modifier = Modifier.height(28.dp)
+                        onScrubFinished = { pos ->
+                            interactionTick++
+                            horizontalSeekPreviewMs = null
+                            exoPlayer.seekTo(pos)
+                            currentPosMs = pos
+                        },
+                        onTouchChange = { touching -> isTimelineTouching = touching }
                     )
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(formatTime(currentPosMs), style = MaterialTheme.typography.labelMedium, color = Color.White)
                         Text(
-                            text = if (durationMs > 0L) "-${formatTime((durationMs - currentPosMs).coerceAtLeast(0L))} / ${formatTime(durationMs)}" else "00:00",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = NuvioTextSecondary
+                            text = formatPlayerClockMs(displayedTimelinePos),
+                            color = Color.White.copy(alpha = 0.95f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = if (durationMs > 0L) {
+                                if (showRemainingTime) "-${formatPlayerClockMs((durationMs - displayedTimelinePos).coerceAtLeast(0L))}"
+                                else formatPlayerClockMs(durationMs)
+                            } else "00:00",
+                            color = Color.White.copy(alpha = 0.88f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    interactionTick++
+                                    showRemainingTime = !showRemainingTime
+                                }
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
                         )
                     }
 
-                    // Bottom Quick Toolbar
-                    Row(
+                    // Single Nuvio Frosted Glass Bottom Action Pill Bar
+                    Surface(
+                        color = Color.White.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(24.dp),
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(top = 2.dp)
+                            .border(0.75.dp, PlayerGlassRimStroke, RoundedCornerShape(24.dp))
                     ) {
-                        PlayerToolbarPill(
-                            icon = Icons.Rounded.Audiotrack,
-                            label = "Audio",
-                            onClick = { activeSheet = PlayerSheet.AUDIO }
-                        )
-                        PlayerToolbarPill(
-                            icon = Icons.Rounded.Subtitles,
-                            label = "Subtitles",
-                            onClick = { activeSheet = PlayerSheet.SUBTITLES }
-                        )
-                        if (!settings.hidePlayerSpeedButton) {
-                            PlayerToolbarPill(
-                                icon = Icons.Rounded.Speed,
-                                label = "${playbackSpeed}x",
-                                onClick = { activeSheet = PlayerSheet.SPEED }
+                        Row(
+                            modifier = Modifier
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            NuvioBottomBarAction(
+                                icon = Icons.Rounded.Subtitles,
+                                label = "Subtitles",
+                                onClick = { activeSheet = PlayerSheet.SUBTITLES }
                             )
-                        }
-                        if (!settings.hidePlayerResizeButton) {
-                            PlayerToolbarPill(
-                                icon = Icons.Rounded.AspectRatio,
-                                label = resizeModes[resizeModeIndex].second,
-                                onClick = {
-                                    interactionTick++
-                                    resizeModeIndex = (resizeModeIndex + 1) % resizeModes.size
+                            NuvioBottomBarAction(
+                                icon = Icons.Rounded.Audiotrack,
+                                label = "Audio",
+                                onClick = { activeSheet = PlayerSheet.AUDIO }
+                            )
+                            if (session.availableStreams.isNotEmpty()) {
+                                NuvioBottomBarAction(
+                                    icon = Icons.Rounded.SwapHoriz,
+                                    label = "Sources",
+                                    onClick = { activeSheet = PlayerSheet.SOURCES }
+                                )
+                            }
+                            if (session.episodesBySeason.isNotEmpty()) {
+                                NuvioBottomBarAction(
+                                    icon = Icons.Rounded.VideoLibrary,
+                                    label = "Episodes",
+                                    onClick = { activeSheet = PlayerSheet.EPISODES }
+                                )
+                            }
+                            if (settings.showNextEpisodeButton && nextEpisode != null) {
+                                NuvioBottomBarAction(
+                                    icon = Icons.Rounded.SkipNext,
+                                    label = "Next",
+                                    onClick = { onSelectEpisode(nextEpisode) }
+                                )
+                            }
+                            if (!settings.hidePlayerSpeedButton) {
+                                Box {
+                                    NuvioBottomBarAction(
+                                        icon = Icons.Rounded.Speed,
+                                        label = if (playbackSpeed % 1f == 0f) "${playbackSpeed.toInt()}x" else "${playbackSpeed}x",
+                                        onClick = {
+                                            interactionTick++
+                                            showSpeedPopup = !showSpeedPopup
+                                        }
+                                    )
+                                    NuvioSpeedPopup(
+                                        visible = showSpeedPopup,
+                                        currentSpeed = playbackSpeed,
+                                        onSpeedSelected = { spd ->
+                                            playbackSpeed = spd
+                                            exoPlayer.setPlaybackSpeed(spd)
+                                            showSpeedPopup = false
+                                            interactionTick++
+                                        },
+                                        onDismiss = { showSpeedPopup = false }
+                                    )
                                 }
-                            )
-                        }
-                        if (session.availableStreams.size > 1) {
-                            PlayerToolbarPill(
-                                icon = Icons.Rounded.SwapHoriz,
-                                label = "Sources",
-                                onClick = { activeSheet = PlayerSheet.SOURCES }
-                            )
-                        }
-                        if (session.episodesBySeason.isNotEmpty()) {
-                            PlayerToolbarPill(
-                                icon = Icons.Rounded.VideoLibrary,
-                                label = "Episodes",
-                                onClick = { activeSheet = PlayerSheet.EPISODES }
-                            )
-                        }
-                        if (settings.showNextEpisodeButton && nextEpisode != null) {
-                            PlayerToolbarPill(
-                                icon = Icons.Rounded.SkipNext,
-                                label = "Next",
-                                onClick = { onSelectEpisode(nextEpisode) }
-                            )
+                            }
+                            if (!settings.hidePlayerResizeButton) {
+                                NuvioBottomBarAction(
+                                    icon = Icons.Rounded.AspectRatio,
+                                    label = resizeModes[resizeModeIndex].second,
+                                    onClick = {
+                                        interactionTick++
+                                        resizeModeIndex = (resizeModeIndex + 1) % resizeModes.size
+                                    }
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Official Nuvio Right-Side Glass Panels (Audio, Subtitles, Speed, Sources, Episodes)
-        val isSidePanelOpen = activeSheet != PlayerSheet.NONE && activeSheet != PlayerSheet.INFO
-        AnimatedVisibility(
-            visible = isSidePanelOpen,
-            enter = fadeIn(tween(180)),
-            exit = fadeOut(tween(180)),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.48f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { activeSheet = PlayerSheet.NONE }
+        // Official Nuvio Slide-In Frosted Side Panels & Centered Info Modal
+        if (!inPip) {
+            val audioTrackOptions = remember(currentTracks) {
+                extractTrackOptions(currentTracks, C.TRACK_TYPE_AUDIO).map { opt ->
+                    NuvioPlayerTrackOption(
+                        title = opt.title,
+                        subtitle = opt.subtitle,
+                        selected = opt.selected,
+                        onSelect = {
+                            exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
+                                .setOverrideForType(TrackSelectionOverride(opt.group.mediaTrackGroup, opt.trackIndex))
+                                .build()
+                            activeSheet = PlayerSheet.NONE
+                        }
+                    )
+                }
+            }
+            NuvioAudioSidePanel(
+                visible = activeSheet == PlayerSheet.AUDIO,
+                audioOptions = audioTrackOptions,
+                nightModeEnabled = nightModeActive,
+                volumeBoostEnabled = settings.volumeBoostEnabled,
+                onToggleNightMode = { nightModeActive = it },
+                onDismiss = { activeSheet = PlayerSheet.NONE }
+            )
+
+            val subDisabled = exoPlayer.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
+            val textTrackOptions = remember(currentTracks) {
+                extractTrackOptions(currentTracks, C.TRACK_TYPE_TEXT).map { opt ->
+                    NuvioPlayerTrackOption(
+                        title = opt.title,
+                        subtitle = opt.subtitle,
+                        selected = opt.selected,
+                        onSelect = {
+                            exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
+                                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                                .setOverrideForType(TrackSelectionOverride(opt.group.mediaTrackGroup, opt.trackIndex))
+                                .build()
+                            activeSheet = PlayerSheet.NONE
+                        }
+                    )
+                }
+            }
+            NuvioSubtitleSidePanel(
+                visible = activeSheet == PlayerSheet.SUBTITLES,
+                textOptions = textTrackOptions,
+                subDisabled = subDisabled,
+                onDisableSubtitles = {
+                    exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
+                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                        .build()
+                    activeSheet = PlayerSheet.NONE
+                },
+                enableOpenSubtitles = settings.enableOpenSubtitles,
+                isSearchingOpenSubs = isSearchingOpenSubs,
+                openSubResults = openSubResults,
+                onSearchOpenSubs = onSearchOpenSubs,
+                onSelectOpenSub = { sub ->
+                    val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                    liveResumePosMs = pos
+                    onSaveProgress(pos, exoPlayer.duration.coerceAtLeast(0L))
+                    onApplyOpenSub(sub) {
+                        activeSheet = PlayerSheet.NONE
+                    }
+                },
+                subtitleSizeSp = subtitleSizeSp,
+                onSubtitleSizeChange = { subtitleSizeSp = it },
+                subtitleColor = subtitleColor,
+                onSubtitleColorChange = { subtitleColor = it },
+                subtitleDelayMs = subtitleDelayMs,
+                onSubtitleDelayChange = { subtitleDelayMs = it },
+                onDismiss = { activeSheet = PlayerSheet.NONE }
+            )
+
+            NuvioSourcesSidePanel(
+                visible = activeSheet == PlayerSheet.SOURCES,
+                session = session,
+                onSwitchStream = { stream ->
+                    val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                    liveResumePosMs = pos
+                    onSaveProgress(pos, exoPlayer.duration.coerceAtLeast(0L))
+                    onSwitchStream(stream)
+                    activeSheet = PlayerSheet.NONE
+                },
+                onDismiss = { activeSheet = PlayerSheet.NONE }
+            )
+
+            NuvioEpisodesSidePanel(
+                visible = activeSheet == PlayerSheet.EPISODES,
+                session = session,
+                panelSeason = panelSeason,
+                onSelectSeason = { panelSeason = it },
+                onSelectEpisode = { ep ->
+                    onSelectEpisode(ep)
+                    activeSheet = PlayerSheet.NONE
+                },
+                onDismiss = { activeSheet = PlayerSheet.NONE }
+            )
+
+            val vFmt = exoPlayer.videoFormat
+            val aFmt = exoPlayer.audioFormat
+            val parsedHost = Uri.parse(session.streamUrl).host ?: "Local / Direct"
+            val playbackInfo = remember(vFmt, aFmt, volumeBoostPct, session.addonName, session.streamUrl, settings.hardwareAcceleration) {
+                PlaybackInfoMetadata(
+                    engine = "Media3 ExoPlayer",
+                    videoCodec = vFmt?.sampleMimeType?.substringAfter('/')?.uppercase() ?: "Initializing...",
+                    resolution = vFmt?.let { "${it.width}x${it.height}" } ?: "--",
+                    fps = vFmt?.frameRate?.takeIf { it > 0f }?.let { String.format(Locale.US, "%.2f fps", it) } ?: "Auto",
+                    decoderMode = if (settings.hardwareAcceleration) "Hardware" else "Software",
+                    audioCodec = aFmt?.sampleMimeType?.substringAfter('/')?.uppercase() ?: "--",
+                    audioChannels = aFmt?.channelCount?.takeIf { it > 0 }?.let { "${it}ch" } ?: "--",
+                    audioRate = aFmt?.sampleRate?.takeIf { it > 0 }?.let { "${it} Hz" } ?: "--",
+                    boostPercent = volumeBoostPct,
+                    addonName = session.addonName.ifBlank { "Direct" },
+                    hostLabel = parsedHost,
+                    transportLabel = when {
+                        session.isTorrent || session.streamUrl.startsWith("magnet:", true) -> "P2P Torrent"
+                        session.streamUrl.contains(".m3u8", true) -> "HLS"
+                        session.streamUrl.contains(".mpd", true) -> "DASH"
+                        else -> "HTTP Direct"
+                    }
+                )
+            }
+            NuvioPlaybackInfoDialog(
+                visible = activeSheet == PlayerSheet.INFO,
+                info = playbackInfo,
+                onDismiss = { activeSheet = PlayerSheet.NONE }
             )
         }
-
-        AnimatedVisibility(
-            visible = isSidePanelOpen,
-            enter = slideInHorizontally(tween(240)) { it } + fadeIn(tween(200)),
-            exit = slideOutHorizontally(tween(200)) { it } + fadeOut(tween(180)),
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .fillMaxHeight()
-        ) {
-            val panelShape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp)
-            Column(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .widthIn(min = 310.dp, max = 420.dp)
-                    .fillMaxWidth(0.46f)
-                    .clip(panelShape)
-                    .background(Color(0xEB13131A))
-                    .border(1.dp, Color.White.copy(alpha = 0.12f), panelShape)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) {}
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                val panelTitle = when (activeSheet) {
-                    PlayerSheet.AUDIO -> "Audio Tracks"
-                    PlayerSheet.SUBTITLES -> "Subtitles"
-                    PlayerSheet.SPEED -> "Playback Speed"
-                    PlayerSheet.SOURCES -> "Streams"
-                    PlayerSheet.EPISODES -> "Episodes"
-                    else -> ""
-                }
-                PlayerPanelHeader(title = panelTitle, onClose = { activeSheet = PlayerSheet.NONE })
-
-                when (activeSheet) {
-                    PlayerSheet.AUDIO -> {
-                        val audioTracks = remember(currentTracks) { extractTrackOptions(currentTracks, C.TRACK_TYPE_AUDIO) }
-                        if (audioTracks.isEmpty()) {
-                            Text("Default audio stream active", color = NuvioTextSecondary)
-                        } else {
-                            LazyColumn(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                items(audioTracks) { opt ->
-                                    TrackRow(
-                                        label = opt.label,
-                                        selected = opt.selected,
-                                        onClick = {
-                                            exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
-                                                .setOverrideForType(TrackSelectionOverride(opt.group.mediaTrackGroup, opt.trackIndex))
-                                                .build()
-                                            activeSheet = PlayerSheet.NONE
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    PlayerSheet.SUBTITLES -> {
-                        val textTracks = remember(currentTracks) { extractTrackOptions(currentTracks, C.TRACK_TYPE_TEXT) }
-                        val subDisabled = exoPlayer.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
-
-                        TrackRow(
-                            label = "Off (Disable Subtitles)",
-                            selected = subDisabled,
-                            onClick = {
-                                exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
-                                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                                    .build()
-                                activeSheet = PlayerSheet.NONE
-                            }
-                        )
-
-                        if (settings.enableOpenSubtitles) {
-                            OutlinedButton(
-                                onClick = onSearchOpenSubs,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(if (isSearchingOpenSubs) "Searching OpenSubtitles..." else "Search Online Subtitles")
-                            }
-                        }
-
-                        LazyColumn(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            items(textTracks) { opt ->
-                                TrackRow(
-                                    label = opt.label,
-                                    selected = !subDisabled && opt.selected,
-                                    onClick = {
-                                        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
-                                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                                            .setOverrideForType(TrackSelectionOverride(opt.group.mediaTrackGroup, opt.trackIndex))
-                                            .build()
-                                        activeSheet = PlayerSheet.NONE
-                                    }
-                                )
-                            }
-                            if (openSubResults.isNotEmpty()) {
-                                item {
-                                    Text(
-                                        text = "OpenSubtitles Results",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(top = 6.dp)
-                                    )
-                                }
-                                items(openSubResults.take(25), key = { it.fileId }) { sub ->
-                                    TrackRow(
-                                        label = "${sub.language.uppercase()} • ${sub.title}",
-                                        selected = false,
-                                        onClick = {
-                                            onSaveProgress(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
-                                            onApplyOpenSub(sub) {
-                                                activeSheet = PlayerSheet.NONE
-                                            }
-                                        }
-                                    )
-                                }
-                            }
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Subtitle Size: ${subtitleSizeSp.toInt()} sp", style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
-                            Slider(
-                                value = subtitleSizeSp,
-                                onValueChange = { subtitleSizeSp = it },
-                                valueRange = 12f..30f
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text("Delay: ${subtitleDelayMs}ms", style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary, modifier = Modifier.weight(1f))
-                                OutlinedButton(onClick = { subtitleDelayMs -= 500L }) { Text("-0.5s", fontSize = 11.sp) }
-                                OutlinedButton(onClick = { subtitleDelayMs = 0L }) { Text("0", fontSize = 11.sp) }
-                                OutlinedButton(onClick = { subtitleDelayMs += 500L }) { Text("+0.5s", fontSize = 11.sp) }
-                            }
-                        }
-                    }
-
-                    PlayerSheet.SPEED -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { speed ->
-                                val label = if (speed == 1.0f) "1.0x (Normal)" else "${speed}x"
-                                TrackRow(
-                                    label = label,
-                                    selected = playbackSpeed == speed,
-                                    onClick = {
-                                        playbackSpeed = speed
-                                        exoPlayer.setPlaybackSpeed(speed)
-                                        activeSheet = PlayerSheet.NONE
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    PlayerSheet.SOURCES -> {
-                        LazyColumn(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            items(session.availableStreams) { stream ->
-                                val isCurrent = stream.url == session.streamUrl
-                                Surface(
-                                    color = if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else NuvioSurfaceElevated,
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .border(
-                                            0.75.dp,
-                                            if (isCurrent) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.08f),
-                                            RoundedCornerShape(14.dp)
-                                        )
-                                        .clickable {
-                                            val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
-                                            liveResumePosMs = pos
-                                            onSaveProgress(pos, exoPlayer.duration.coerceAtLeast(0L))
-                                            onSwitchStream(stream)
-                                            activeSheet = PlayerSheet.NONE
-                                        }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(12.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                                            shape = RoundedCornerShape(8.dp)
-                                        ) {
-                                            Text(
-                                                text = stream.quality,
-                                                color = NuvioSecondary,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                            )
-                                        }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(stream.title.ifBlank { stream.addonName }, color = NuvioTextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text(stream.addonName, style = MaterialTheme.typography.labelMedium, color = NuvioTextSecondary)
-                                        }
-                                        if (isCurrent) Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    PlayerSheet.EPISODES -> {
-                        val seasons = remember(session.episodesBySeason) { session.episodesBySeason.keys.sorted() }
-                        if (seasons.size > 1) {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(seasons, key = { it }) { sNum ->
-                                    FilterChip(
-                                        selected = sNum == panelSeason,
-                                        onClick = { panelSeason = sNum },
-                                        shape = CircleShape,
-                                        label = { Text("Season $sNum") }
-                                    )
-                                }
-                            }
-                        }
-                        val eps = session.episodesBySeason[panelSeason].orEmpty()
-                        LazyColumn(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            items(eps, key = { it.id }) { ep ->
-                                val isCurrent = ep.season == session.season && ep.number == session.episode
-                                Surface(
-                                    color = if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else NuvioSurfaceElevated,
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .border(
-                                            0.75.dp,
-                                            if (isCurrent) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.08f),
-                                            RoundedCornerShape(14.dp)
-                                        )
-                                        .clickable {
-                                            onSelectEpisode(ep)
-                                            activeSheet = PlayerSheet.NONE
-                                        }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(10.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        AsyncImage(
-                                            model = ep.thumbnailUrl ?: session.backdropUrl,
-                                            contentDescription = ep.title,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier
-                                                .width(96.dp)
-                                                .aspectRatio(16f / 9f)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(NuvioSurface)
-                                        )
-                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text(
-                                                text = if (isCurrent) "Playing • E${ep.number}" else "S${ep.season}E${ep.number}",
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (isCurrent) NuvioSecondary else NuvioTextSecondary
-                                            )
-                                            Text(
-                                                text = ep.title,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = NuvioTextPrimary,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    else -> Unit
-                }
-            }
-        }
-
-        // Official Nuvio Centered Glass PlaybackInfoModal
-        AnimatedVisibility(
-            visible = activeSheet == PlayerSheet.INFO,
-            enter = fadeIn(tween(200)),
-            exit = fadeOut(tween(200)),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.65f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { activeSheet = PlayerSheet.NONE },
-                contentAlignment = Alignment.Center
-            ) {
-                val modalShape = RoundedCornerShape(24.dp)
-                Column(
-                    modifier = Modifier
-                        .widthIn(max = 500.dp)
-                        .fillMaxWidth(0.88f)
-                        .heightIn(max = 520.dp)
-                        .clip(modalShape)
-                        .background(Color(0xEB16161B))
-                        .border(1.dp, Color.White.copy(alpha = 0.12f), modalShape)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) {}
-                        .padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    PlayerPanelHeader(title = "Playback Info", onClose = { activeSheet = PlayerSheet.NONE })
-
-                    Surface(
-                        color = NuvioSurfaceElevated,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
-                    ) {
-                        Text(
-                            text = codecSummary,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = NuvioTextPrimary,
-                            modifier = Modifier.padding(16.dp)
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
 @Composable
-private fun PlayerPanelHeader(
-    title: String,
-    onClose: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = title,
-            color = Color.White,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.08f))
-                .border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
-                .clickable(onClick = onClose),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(18.dp))
-        }
-    }
-}
-
-@Composable
-private fun LiquidGlassIconButton(
+private fun NuvioGlassCircleButton(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    buttonSize: androidx.compose.ui.unit.Dp = 40.dp,
+    iconSize: androidx.compose.ui.unit.Dp = 20.dp
 ) {
     Box(
         modifier = modifier
-            .size(40.dp)
+            .size(buttonSize)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.14f))
-            .border(0.75.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+            .background(PlayerGlassFallbackFill)
+            .border(0.75.dp, PlayerGlassRimStroke, CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = contentDescription, tint = Color.White, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = contentDescription, tint = Color.White, modifier = Modifier.size(iconSize))
     }
 }
 
 @Composable
-private fun PlayerToolbarPill(
+private fun NuvioBottomBarAction(
     icon: ImageVector,
     label: String,
     onClick: () -> Unit
 ) {
-    Surface(
-        color = Color.White.copy(alpha = 0.13f),
-        shape = CircleShape,
+    Row(
         modifier = Modifier
-            .clip(CircleShape)
-            .border(0.75.dp, Color.White.copy(alpha = 0.2f), CircleShape)
+            .clip(RoundedCornerShape(22.dp))
             .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(16.dp))
-            Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-        }
+        Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(18.dp))
+        Text(
+            text = label,
+            color = Color.White,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 
-@Composable
-private fun GestureLevelHud(
-    icon: ImageVector,
-    label: String,
-    fraction: Float,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        color = Color.Black.copy(alpha = 0.72f),
-        shape = RoundedCornerShape(16.dp),
-        modifier = modifier.border(0.75.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(16.dp))
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-            LinearProgressIndicator(
-                progress = { fraction.coerceIn(0f, 1f) },
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = Color.White.copy(alpha = 0.25f),
-                modifier = Modifier
-                    .width(72.dp)
-                    .height(5.dp)
-                    .clip(CircleShape)
-            )
-            Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        }
-    }
-}
+private data class InternalTrackMeta(
+    val group: Tracks.Group,
+    val trackIndex: Int,
+    val title: String,
+    val subtitle: String,
+    val selected: Boolean
+)
 
-@Composable
-private fun TrackRow(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    Surface(
-        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else NuvioSurfaceElevated,
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(label, color = NuvioTextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (selected) {
-                Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            }
-        }
-    }
-}
-
-private fun extractTrackOptions(tracks: Tracks, trackType: Int): List<TrackOption> {
-    val result = mutableListOf<TrackOption>()
+private fun extractTrackOptions(tracks: Tracks, trackType: Int): List<InternalTrackMeta> {
+    val result = mutableListOf<InternalTrackMeta>()
     tracks.groups.filter { it.type == trackType }.forEach { group ->
         for (i in 0 until group.length) {
             if (!group.isTrackSupported(i)) continue
             val fmt = group.getTrackFormat(i)
             val lang = fmt.language?.uppercase() ?: "UND"
-            val title = fmt.label ?: fmt.codecs ?: "Track ${result.size + 1}"
-            result += TrackOption(
+            val name = fmt.label?.takeIf { it.isNotBlank() } ?: "Track ${result.size + 1}"
+            val codec = fmt.codecs?.takeIf { it.isNotBlank() } ?: fmt.sampleMimeType?.substringAfter('/')?.uppercase().orEmpty()
+            result += InternalTrackMeta(
                 group = group,
                 trackIndex = i,
-                label = "$lang • $title",
+                title = "$lang • $name",
+                subtitle = codec,
                 selected = group.isTrackSelected(i)
             )
         }
     }
     return result
-}
-
-private fun formatTime(ms: Long): String {
-    val totalSec = (ms / 1000L).coerceAtLeast(0L)
-    val hours = totalSec / 3600
-    val minutes = (totalSec % 3600) / 60
-    val seconds = totalSec % 60
-    return if (hours > 0) {
-        String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
-    } else {
-        String.format(Locale.US, "%02d:%02d", minutes, seconds)
-    }
 }

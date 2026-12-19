@@ -26,6 +26,7 @@ data class MediaItem(
     val type: MediaType,
     val posterUrl: String? = null,
     val backdropUrl: String? = null,
+    val logoUrl: String? = null,
     val overview: String = "",
     val year: String? = null,
     val rating: Double? = null,

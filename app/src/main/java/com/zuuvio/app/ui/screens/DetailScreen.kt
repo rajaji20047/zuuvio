@@ -102,6 +102,7 @@ import com.zuuvio.app.model.CustomCollection
 import com.zuuvio.app.model.MediaItem
 import com.zuuvio.app.model.MediaType
 import com.zuuvio.app.model.StreamSource
+import com.zuuvio.app.ui.components.MediaTitleLogoOrText
 import com.zuuvio.app.ui.components.ReikaiSectionHeader
 import com.zuuvio.app.ui.components.ZuuvioAsyncImage
 import com.zuuvio.app.ui.components.nuvioTopSafePadding
@@ -219,20 +220,28 @@ fun DetailScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Text(
-                                    text = item.title,
-                                    modifier = Modifier.padding(top = 6.dp),
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.headlineLarge.copy(
-                                        fontSize = 32.sp,
-                                        lineHeight = 36.sp,
-                                        letterSpacing = (-0.8).sp,
-                                        shadow = Shadow(Color.Black.copy(alpha = 0.45f), Offset(0f, 3f), 16f)
-                                    ),
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                MediaTitleLogoOrText(
+                                    title = item.title,
+                                    logoUrl = item.logoUrl,
+                                    maxLogoHeight = 78.dp,
+                                    maxLogoWidth = 255.dp,
+                                    modifier = Modifier.padding(top = 6.dp)
+                                ) {
+                                    Text(
+                                        text = item.title,
+                                        modifier = Modifier.padding(top = 6.dp),
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.headlineLarge.copy(
+                                            fontSize = 32.sp,
+                                            lineHeight = 36.sp,
+                                            letterSpacing = (-0.8).sp,
+                                            shadow = Shadow(Color.Black.copy(alpha = 0.45f), Offset(0f, 3f), 16f)
+                                        ),
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                                 FlowRow(
                                     modifier = Modifier.padding(top = 12.dp),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),

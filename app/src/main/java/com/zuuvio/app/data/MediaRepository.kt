@@ -196,6 +196,7 @@ class MediaRepository(
                 val mergedItem = baseItem.copy(
                     posterUrl = baseItem.posterUrl ?: tmdbDetail?.item?.posterUrl,
                     backdropUrl = baseItem.backdropUrl ?: tmdbDetail?.item?.backdropUrl ?: baseItem.posterUrl,
+                    logoUrl = baseItem.logoUrl ?: tmdbDetail?.item?.logoUrl,
                     overview = baseItem.overview.ifBlank { tmdbDetail?.item?.overview.orEmpty() },
                     year = baseItem.year ?: tmdbDetail?.item?.year,
                     rating = baseItem.rating ?: tmdbDetail?.item?.rating,
@@ -226,7 +227,8 @@ class MediaRepository(
                 resolved = enriched.copy(
                     item = enriched.item.copy(
                         posterUrl = enriched.item.posterUrl ?: item.posterUrl,
-                        backdropUrl = enriched.item.backdropUrl ?: item.backdropUrl
+                        backdropUrl = enriched.item.backdropUrl ?: item.backdropUrl,
+                        logoUrl = enriched.item.logoUrl ?: item.logoUrl
                     )
                 )
             }
@@ -240,7 +242,8 @@ class MediaRepository(
                     resolved = detail.copy(
                         item = detail.item.copy(
                             posterUrl = detail.item.posterUrl ?: item.posterUrl,
-                            backdropUrl = detail.item.backdropUrl ?: item.backdropUrl
+                            backdropUrl = detail.item.backdropUrl ?: item.backdropUrl,
+                            logoUrl = detail.item.logoUrl ?: item.logoUrl
                         )
                     )
                     break
@@ -258,6 +261,7 @@ class MediaRepository(
                     item = baseItem.copy(
                         posterUrl = baseItem.posterUrl ?: tmdbDetail.item.posterUrl,
                         backdropUrl = baseItem.backdropUrl ?: tmdbDetail.item.backdropUrl,
+                        logoUrl = baseItem.logoUrl ?: tmdbDetail.item.logoUrl,
                         overview = baseItem.overview.ifBlank { tmdbDetail.item.overview },
                         year = baseItem.year ?: tmdbDetail.item.year,
                         rating = baseItem.rating ?: tmdbDetail.item.rating,
@@ -280,6 +284,28 @@ class MediaRepository(
         } else {
             finalDetail
         }
+    }
+
+    suspend fun resolveLogoUrl(item: MediaItem, settings: AppSettings): String? {
+        item.logoUrl?.takeIf { it.isNotBlank() }?.let { return it }
+        val key = effectiveTmdbKey(settings)
+        if (item.tmdbId != null && key.isNotBlank()) {
+            tmdbClient.fetchLogoUrl(key, item.tmdbId, item.type)?.let { return it }
+        }
+        val imdb = item.imdbId?.takeIf { it.startsWith("tt") } ?: item.id.takeIf { it.startsWith("tt") }
+        if (imdb != null) {
+            if (key.isNotBlank()) {
+                tmdbClient.fetchDetailByImdbId(key, imdb, item.type)?.item?.logoUrl?.let { return it }
+            }
+            return "https://images.metahub.space/logo/medium/$imdb/img"
+        }
+        if (key.isNotBlank()) {
+            val matched = findBestTmdbMatch(key, item)
+            if (matched?.tmdbId != null) {
+                tmdbClient.fetchLogoUrl(key, matched.tmdbId, matched.type)?.let { return it }
+            }
+        }
+        return null
     }
 
     private suspend fun findBestTmdbMatch(apiKey: String, item: MediaItem): MediaItem? {

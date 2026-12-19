@@ -70,6 +70,7 @@ data class PlaybackSession(
     val mediaId: String,
     val type: MediaType,
     val title: String,
+    val titleLogoUrl: String? = null,
     val subtitleLabel: String,
     val posterUrl: String?,
     val backdropUrl: String?,
@@ -126,6 +127,7 @@ class MainViewModel(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ProfileLibraryState())
 
     private val _rawHomeRows = MutableStateFlow<List<CatalogRow>>(emptyList())
+    private val _heroLogoUrls = MutableStateFlow<Map<String, String>>(emptyMap())
 
     val managedCatalogConfigs: StateFlow<List<CatalogRowConfig>> = combine(
         _rawHomeRows,
@@ -161,8 +163,9 @@ class MainViewModel(
 
     val heroItems: StateFlow<List<MediaItem>> = combine(
         _rawHomeRows,
-        settings
-    ) { rawRows, currentSettings ->
+        settings,
+        _heroLogoUrls
+    ) { rawRows, currentSettings, logos ->
         val configs = mergeCatalogConfigs(rawRows, currentSettings)
         val rawMap = rawRows.associateBy { it.id }
         val fromHeroSources = configs
@@ -170,8 +173,12 @@ class MainViewModel(
             .flatMap { cfg -> rawMap[cfg.id]?.items.orEmpty().take(4) }
             .distinctBy { it.id }
             .take(8)
-        fromHeroSources.ifEmpty {
+        val picked = fromHeroSources.ifEmpty {
             rawRows.firstOrNull()?.items.orEmpty().take(6)
+        }
+        picked.map { item ->
+            val resolvedLogo = item.logoUrl ?: logos[item.id]
+            if (resolvedLogo != null && resolvedLogo != item.logoUrl) item.copy(logoUrl = resolvedLogo) else item
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -273,8 +280,31 @@ class MainViewModel(
             val currentSettings = prefsRepo.settingsFlow.first()
             val currentAddons = prefsRepo.addonsFlow.first()
             val currentProfile = activeProfile.value
-            _rawHomeRows.value = mediaRepo.loadHomeCatalogs(currentSettings, currentAddons, currentProfile.isKids)
+            val loadedRows = mediaRepo.loadHomeCatalogs(currentSettings, currentAddons, currentProfile.isKids)
+            _rawHomeRows.value = loadedRows
             _isHomeLoading.value = false
+
+            // Background-enrich Hero title logos without blocking Home rendering
+            viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                val configs = mergeCatalogConfigs(loadedRows, currentSettings)
+                val rowMap = loadedRows.associateBy { it.id }
+                val candidates = configs
+                    .filter { it.enabled && it.heroSourceEnabled }
+                    .flatMap { cfg -> rowMap[cfg.id]?.items.orEmpty().take(4) }
+                    .distinctBy { it.id }
+                    .take(10)
+                    .ifEmpty { loadedRows.firstOrNull()?.items.orEmpty().take(6) }
+                candidates.forEach { cand ->
+                    if (cand.id !in _heroLogoUrls.value && cand.logoUrl == null) {
+                        launch {
+                            val url = runCatching { mediaRepo.resolveLogoUrl(cand, currentSettings) }.getOrNull()
+                            if (!url.isNullOrBlank()) {
+                                _heroLogoUrls.update { it + (cand.id to url) }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -293,11 +323,12 @@ class MainViewModel(
     }
 
     fun openDetail(item: MediaItem) {
+        val enrichedItem = item.copy(logoUrl = item.logoUrl ?: _heroLogoUrls.value[item.id])
         viewModelScope.launch {
-            _detailState.value = DetailUiState(isLoading = true, detail = MediaDetail(item = item))
+            _detailState.value = DetailUiState(isLoading = true, detail = MediaDetail(item = enrichedItem))
             val currentSettings = prefsRepo.settingsFlow.first()
             val currentAddons = prefsRepo.addonsFlow.first()
-            val loaded = mediaRepo.loadDetail(item, currentSettings, currentAddons)
+            val loaded = mediaRepo.loadDetail(enrichedItem, currentSettings, currentAddons)
             val firstSeason = loaded.episodesBySeason.keys.minOrNull() ?: 1
             _detailState.value = DetailUiState(
                 isLoading = false,
@@ -449,6 +480,7 @@ class MainViewModel(
             mediaId = item.id,
             type = item.type,
             title = item.title,
+            titleLogoUrl = item.logoUrl ?: _heroLogoUrls.value[item.id],
             subtitleLabel = subtitleLabel,
             posterUrl = item.posterUrl,
             backdropUrl = item.backdropUrl,
@@ -545,6 +577,7 @@ class MainViewModel(
             val chosen = mediaRepo.resolveBestStream(streams) ?: streams.firstOrNull { !it.isExternal }
             if (chosen != null) {
                 val updated = current.copy(
+                    titleLogoUrl = current.titleLogoUrl ?: detailItem.logoUrl ?: _heroLogoUrls.value[detailItem.id],
                     subtitleLabel = "S${episode.season}:E${episode.number} ${episode.title}",
                     streamUrl = chosen.url,
                     addonName = chosen.addonName,
@@ -638,6 +671,8 @@ class MainViewModel(
             mediaId = progress.mediaId,
             type = progress.type,
             title = progress.title,
+            titleLogoUrl = _heroLogoUrls.value[progress.mediaId]
+                ?: progress.mediaId.takeIf { it.startsWith("tt") }?.let { "https://images.metahub.space/logo/medium/$it/img" },
             subtitleLabel = subtitleLabel,
             posterUrl = progress.posterUrl,
             backdropUrl = progress.backdropUrl,

@@ -27,11 +27,13 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -491,6 +493,41 @@ fun ReikaiSectionHeader(
  * Full-bleed edge-to-edge backdrop -> multi-stop fade into #000000 -> NEW/SOON pill & IMDb yellow badge ->
  * 29.sp ExtraBold Title -> 2-line Overview -> White stadium "View details" CTA pill + "..." button -> HeroDots.
  */
+/**
+ * Nuvio-style title logo artwork with crisp text fallback when logo PNG is loading or unavailable.
+ */
+@Composable
+fun MediaTitleLogoOrText(
+    title: String,
+    logoUrl: String?,
+    maxLogoHeight: Dp = 74.dp,
+    maxLogoWidth: Dp = 250.dp,
+    modifier: Modifier = Modifier,
+    fallbackContent: @Composable () -> Unit
+) {
+    val cleanLogo = logoUrl?.trim()?.takeIf { it.isNotBlank() }
+    if (cleanLogo == null) {
+        fallbackContent()
+        return
+    }
+    val context = LocalContext.current
+    SubcomposeAsyncImage(
+        model = ImageRequest.Builder(context)
+            .data(cleanLogo)
+            .crossfade(true)
+            .precision(Precision.INEXACT)
+            .build(),
+        contentDescription = title,
+        contentScale = ContentScale.Fit,
+        alignment = Alignment.BottomStart,
+        loading = { fallbackContent() },
+        error = { fallbackContent() },
+        modifier = modifier
+            .heightIn(max = maxLogoHeight)
+            .widthIn(max = maxLogoWidth)
+    )
+}
+
 @Composable
 fun HeroSpotlightCarousel(
     items: List<MediaItem>,
@@ -629,16 +666,23 @@ fun HeroSpotlightCarousel(
                         )
                     }
 
-                    // Bold Title
-                    Text(
-                        text = item.title,
-                        color = Color.White,
-                        fontSize = if (compactMetadata) 25.sp else 29.sp,
-                        lineHeight = if (compactMetadata) 29.sp else 33.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    // Title Logo PNG (official Nuvio look) with bold text fallback
+                    MediaTitleLogoOrText(
+                        title = item.title,
+                        logoUrl = item.logoUrl,
+                        maxLogoHeight = if (compactMetadata) 58.dp else 76.dp,
+                        maxLogoWidth = 250.dp
+                    ) {
+                        Text(
+                            text = item.title,
+                            color = Color.White,
+                            fontSize = if (compactMetadata) 25.sp else 29.sp,
+                            lineHeight = if (compactMetadata) 29.sp else 33.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
 
                     if (showHeroOverview && !compactMetadata && item.overview.isNotBlank()) {
                         Text(

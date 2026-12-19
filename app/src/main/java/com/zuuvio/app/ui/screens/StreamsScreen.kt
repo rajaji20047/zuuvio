@@ -87,6 +87,7 @@ import com.zuuvio.app.data.reikai.ZuuvioHaptics
 import com.zuuvio.app.model.MediaItem
 import com.zuuvio.app.model.StreamSource
 import com.zuuvio.app.model.WatchProgress
+import com.zuuvio.app.ui.components.MediaTitleLogoOrText
 import com.zuuvio.app.ui.components.ZuuvioAsyncImage
 import com.zuuvio.app.ui.components.rememberNuvioSafeBottomPadding
 import com.zuuvio.app.ui.theme.NuvioAccentGold
@@ -310,17 +311,36 @@ fun StreamsScreen(
                             fontWeight = FontWeight.Bold,
                             color = accent
                         )
-                        Text(
-                            text = state.streamTargetEpisodeTitle?.takeIf { it.isNotBlank() }
-                                ?: item?.title
-                                ?: state.streamTargetLabel,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            lineHeight = 27.sp,
-                            color = Color.White,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        if (state.streamTargetSeason == null && !item?.logoUrl.isNullOrBlank()) {
+                            MediaTitleLogoOrText(
+                                title = item?.title ?: state.streamTargetLabel,
+                                logoUrl = item?.logoUrl,
+                                maxLogoHeight = 62.dp,
+                                maxLogoWidth = 230.dp
+                            ) {
+                                Text(
+                                    text = item?.title ?: state.streamTargetLabel,
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    lineHeight = 27.sp,
+                                    color = Color.White,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = state.streamTargetEpisodeTitle?.takeIf { it.isNotBlank() }
+                                    ?: item?.title
+                                    ?: state.streamTargetLabel,
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                lineHeight = 27.sp,
+                                color = Color.White,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         if (state.streamTargetSeason != null && item != null) {
                             Text(
                                 text = item.title,
