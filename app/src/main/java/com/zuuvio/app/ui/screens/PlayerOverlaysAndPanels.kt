@@ -21,10 +21,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -105,6 +105,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -297,7 +298,6 @@ internal fun NuvioPlayerGestureOverlay(
  * Official Nuvio Interactive Timeline Scrubber:
  * 6dp smooth rounded track -> 10dp on press/drag, showing buffered fraction + accent progress bar.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NuvioTimelineTrack(
     displayedPositionMs: Long,
@@ -317,11 +317,10 @@ internal fun NuvioTimelineTrack(
         Brush.horizontalGradient(listOf(accent, accent.copy(alpha = 0.88f)))
     }
     var scrubPosition by remember { mutableStateOf<Long?>(null) }
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val isDragged by interactionSource.collectIsDraggedAsState()
-    val isInteracting = enabled && safeDuration > 0L && (isPressed || isDragged)
+    var isInteracting by remember { mutableStateOf(false) }
     val latestOnTouch by rememberUpdatedState(onTouchChange)
+    val latestOnScrubChange by rememberUpdatedState(onScrubChange)
+    val latestOnScrubFinished by rememberUpdatedState(onScrubFinished)
     LaunchedEffect(isInteracting) { latestOnTouch(isInteracting) }
     DisposableEffect(Unit) { onDispose { latestOnTouch(false) } }
 
@@ -336,60 +335,69 @@ internal fun NuvioTimelineTrack(
     } else 0f
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Slider(
-            value = (scrubPosition ?: displayedPositionMs).coerceIn(0L, safeDuration).toFloat(),
-            onValueChange = { value ->
-                val pos = value.toLong().coerceIn(0L, safeDuration)
-                scrubPosition = pos
-                onScrubChange(pos)
-            },
-            onValueChangeFinished = {
-                onScrubFinished((scrubPosition ?: displayedPositionMs).coerceIn(0L, safeDuration))
-                scrubPosition = null
-            },
-            valueRange = 0f..rangeEnd,
-            enabled = enabled && safeDuration > 0L,
-            interactionSource = interactionSource,
-            thumb = {},
-            track = {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(34.dp)
-                        .drawBehind {
-                            val h = trackThickness.toPx()
-                            val topY = (size.height - h) / 2f
-                            val radius = CornerRadius(h / 2f)
-                            drawRoundRect(
-                                color = Color.White.copy(alpha = 0.24f),
-                                topLeft = Offset(0f, topY),
-                                size = Size(size.width, h),
-                                cornerRadius = radius
-                            )
-                            if (bufferedFraction > 0f) {
-                                drawRoundRect(
-                                    color = Color.White.copy(alpha = 0.45f),
-                                    topLeft = Offset(0f, topY),
-                                    size = Size(size.width * bufferedFraction, h),
-                                    cornerRadius = radius
-                                )
-                            }
-                            if (currentFraction > 0f) {
-                                drawRoundRect(
-                                    brush = accentBrush,
-                                    topLeft = Offset(0f, topY),
-                                    size = Size(size.width * currentFraction, h),
-                                    cornerRadius = radius
-                                )
-                            }
-                        }
-                )
-            },
+        Box(
             modifier = modifier
                 .fillMaxWidth()
-                .height(22.dp)
-                .wrapContentHeight(Alignment.CenterVertically, unbounded = true)
-                .requiredHeight(34.dp)
+                .height(34.dp)
+                .then(
+                    if (enabled && safeDuration > 0L) {
+                        Modifier.pointerInput(safeDuration) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown()
+                                val w = size.width.toFloat().coerceAtLeast(1f)
+                                isInteracting = true
+                                var lastPos = ((down.position.x / w).coerceIn(0f, 1f) * safeDuration).toLong()
+                                scrubPosition = lastPos
+                                latestOnScrubChange(lastPos)
+                                down.consume()
+
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val ch = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!ch.pressed) {
+                                        ch.consume()
+                                        break
+                                    }
+                                    lastPos = ((ch.position.x / w).coerceIn(0f, 1f) * safeDuration).toLong()
+                                    scrubPosition = lastPos
+                                    latestOnScrubChange(lastPos)
+                                    ch.consume()
+                                }
+
+                                isInteracting = false
+                                scrubPosition = null
+                                latestOnScrubFinished(lastPos)
+                            }
+                        }
+                    } else Modifier
+                )
+                .drawBehind {
+                    val h = trackThickness.toPx()
+                    val topY = (size.height - h) / 2f
+                    val radius = CornerRadius(h / 2f)
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.24f),
+                        topLeft = Offset(0f, topY),
+                        size = Size(size.width, h),
+                        cornerRadius = radius
+                    )
+                    if (bufferedFraction > 0f) {
+                        drawRoundRect(
+                            color = Color.White.copy(alpha = 0.45f),
+                            topLeft = Offset(0f, topY),
+                            size = Size(size.width * bufferedFraction, h),
+                            cornerRadius = radius
+                        )
+                    }
+                    if (currentFraction > 0f) {
+                        drawRoundRect(
+                            brush = accentBrush,
+                            topLeft = Offset(0f, topY),
+                            size = Size(size.width * currentFraction, h),
+                            cornerRadius = radius
+                        )
+                    }
+                }
         )
     }
 }
