@@ -437,9 +437,10 @@ fun StreamsScreen(
             }
 
             // 4. Accent "Play best for this device" Banner Card
-            if (bestDeviceStream != null) {
+            val bestTarget = filteredStreams.firstOrNull() ?: bestDeviceStream
+            if (bestTarget != null) {
                 item(key = "best_device_cta") {
-                    val bestBadges = StreamRank.badges(bestDeviceStream)
+                    val bestBadges = StreamRank.badges(bestTarget)
                     val specSummary = buildList {
                         add(bestBadges.qualityLabel)
                         bestBadges.primaryCodec?.let { add(it) }
@@ -456,7 +457,7 @@ fun StreamsScreen(
                             .padding(horizontal = 16.dp)
                             .clickable {
                                 ZuuvioHaptics.perform(view, Haptic.HEAVY)
-                                launchStream(bestDeviceStream, 0L)
+                                launchStream(bestTarget, 0L)
                             }
                     ) {
                         Row(
@@ -491,7 +492,7 @@ fun StreamsScreen(
                                     color = Color(0xFF0E0E12)
                                 )
                                 Text(
-                                    text = specSummary.ifBlank { bestDeviceStream.addonName },
+                                    text = specSummary.ifBlank { bestTarget.addonName },
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = Color(0xFF0E0E12).copy(alpha = 0.78f),

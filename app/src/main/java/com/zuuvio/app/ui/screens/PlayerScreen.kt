@@ -12,6 +12,7 @@ import android.net.Uri
 import android.util.Rational
 import android.util.TypedValue
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
@@ -123,6 +124,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -196,6 +198,8 @@ fun PlayerScreen(
     onApplyOpenSub: (OsSubtitle, (SubtitleTrack) -> Unit) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
+    val torrentView = LocalView.current
+    val torrentActivity = context as? Activity
     val isMagnet = session.isTorrent || session.streamUrl.startsWith("magnet:", ignoreCase = true)
     var resolvedPlayableUrl by remember(session.streamUrl) {
         mutableStateOf(if (isMagnet) null else session.streamUrl)
@@ -226,6 +230,20 @@ fun PlayerScreen(
 
     val readyUrl = resolvedPlayableUrl
     if (readyUrl == null) {
+        BackHandler {
+            if (isMagnet) TorrentStreamer.stop()
+            onBack()
+        }
+        DisposableEffect(torrentError == null) {
+            if (torrentError == null) {
+                torrentActivity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                torrentView.keepScreenOn = true
+            }
+            onDispose {
+                torrentActivity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                torrentView.keepScreenOn = false
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -371,10 +389,8 @@ private fun PlayerContent(
     var failoverBanner by remember { mutableStateOf<String?>(null) }
     var currentTracks by remember { mutableStateOf(Tracks.EMPTY) }
     var panelSeason by remember(session.season) { mutableIntStateOf(session.season ?: 1) }
-
-    BackHandler(enabled = activeSheet != PlayerSheet.NONE) {
-        activeSheet = PlayerSheet.NONE
-    }
+    var liveResumePosMs by remember(playableUrl) { mutableLongStateOf(session.startPositionMs) }
+    val inPip = activity?.isInPictureInPictureMode == true
 
     val resizeModes = listOf(
         AspectRatioFrameLayout.RESIZE_MODE_FIT to "Fit",
@@ -443,33 +459,74 @@ private fun PlayerContent(
         ExoPlayer.Builder(context, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
             .setLoadControl(loadControl)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                    .build(),
+                true
+            )
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
             .apply {
                 trackSelectionParameters = trackSelectionParameters.buildUpon().apply {
                     if (settings.preferredAudioLang.isNotBlank()) {
                         setPreferredAudioLanguage(settings.preferredAudioLang)
                     }
-                    if (settings.preferredSubtitleLang.equals("off", ignoreCase = true)) {
+                    if (settings.preferredSubtitleLang.equals("off", ignoreCase = true) && session.subtitles.isEmpty()) {
                         setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                    } else if (settings.preferredSubtitleLang.isNotBlank()) {
+                    } else if (settings.preferredSubtitleLang.isNotBlank() || session.subtitles.isNotEmpty()) {
                         setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                        setPreferredTextLanguage(settings.preferredSubtitleLang)
+                        if (settings.preferredSubtitleLang.isNotBlank() && !settings.preferredSubtitleLang.equals("off", ignoreCase = true)) {
+                            setPreferredTextLanguage(settings.preferredSubtitleLang)
+                        }
                     }
                 }.build()
-                setPlaybackSpeed(settings.defaultPlaybackSpeed)
+                setPlaybackSpeed(playbackSpeed)
                 setMediaItem(mediaItem)
-                if (session.startPositionMs > 0L) {
-                    seekTo(session.startPositionMs)
+                val targetStart = if (liveResumePosMs > 0L) liveResumePosMs else session.startPositionMs
+                if (targetStart > 0L) {
+                    seekTo(targetStart)
                 }
                 playWhenReady = true
                 prepare()
             }
     }
 
-    // Fullscreen system bars & landscape lock
+    BackHandler {
+        when {
+            activeSheet != PlayerSheet.NONE -> activeSheet = PlayerSheet.NONE
+            isLocked -> {
+                showControls = true
+                interactionTick++
+            }
+            else -> {
+                onSaveProgress(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
+                onBack()
+            }
+        }
+    }
+
+    // Keep screen awake whenever video is playing or buffering; clear when paused cleanly
+    LaunchedEffect(isPlaying, isBuffering, activity) {
+        val keepOn = isPlaying || isBuffering
+        view.keepScreenOn = keepOn
+        if (keepOn) {
+            activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    // Fullscreen system bars, landscape lock & brightness preservation
     DisposableEffect(exoPlayer) {
         val originalOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        val originalBrightness = activity?.window?.attributes?.screenBrightness
+            ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        view.keepScreenOn = true
         val insetsController = activity?.window?.let { WindowCompat.getInsetsController(it, view) }
         insetsController?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         insetsController?.hide(WindowInsetsCompat.Type.systemBars())
@@ -526,11 +583,20 @@ private fun PlayerContent(
         exoPlayer.addListener(listener)
 
         onDispose {
-            onSaveProgress(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
+            val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
+            if (pos > 0L) liveResumePosMs = pos
+            onSaveProgress(pos, exoPlayer.duration.coerceAtLeast(0L))
             runCatching { loudnessEnhancer?.release() }
             loudnessEnhancer = null
             exoPlayer.removeListener(listener)
             exoPlayer.release()
+            view.keepScreenOn = false
+            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            activity?.window?.let { win ->
+                val lp = win.attributes
+                lp.screenBrightness = originalBrightness
+                win.attributes = lp
+            }
             if (settings.statusBarVisible) {
                 insetsController?.show(WindowInsetsCompat.Type.systemBars())
             } else {
@@ -543,7 +609,9 @@ private fun PlayerContent(
     // Progress polling
     LaunchedEffect(exoPlayer) {
         while (true) {
-            currentPosMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+            val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
+            currentPosMs = pos
+            if (pos > 0L) liveResumePosMs = pos
             if (exoPlayer.duration > 0L) {
                 durationMs = exoPlayer.duration
                 onSaveProgress(currentPosMs, durationMs)
@@ -679,6 +747,7 @@ private fun PlayerContent(
                 PlayerView(ctx).apply {
                     player = exoPlayer
                     useController = false
+                    keepScreenOn = true
                     resizeMode = resizeModes[resizeModeIndex].first
                     layoutParams = FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -687,6 +756,10 @@ private fun PlayerContent(
                 }
             },
             update = { playerView ->
+                if (playerView.player !== exoPlayer) {
+                    playerView.player = exoPlayer
+                }
+                playerView.keepScreenOn = isPlaying || isBuffering
                 playerView.resizeMode = resizeModes[resizeModeIndex].first
                 val bgAlpha = (settings.subtitleBgOpacity.coerceIn(0f, 1f) * 255).roundToInt()
                 val bgColor = AndroidColor.argb(bgAlpha, 0, 0, 0)
@@ -780,7 +853,7 @@ private fun PlayerContent(
             currentPosMs in seg.startMs..(seg.endMs - 1_500L)
         }
         val introEndMs = settings.introEndSeconds.coerceIn(30, 180) * 1000L
-        if (!isLocked && activeSkip != null) {
+        if (!inPip && !isLocked && activeSkip != null) {
             Button(
                 onClick = {
                     ZuuvioHaptics.perform(view, Haptic.CLICK)
@@ -798,7 +871,7 @@ private fun PlayerContent(
                 Spacer(Modifier.width(6.dp))
                 Text(activeSkip.kind.label, color = Color.White, fontWeight = FontWeight.SemiBold)
             }
-        } else if (!isLocked && session.skipSegments.isEmpty() && settings.autoSkipIntro && currentPosMs in 5_000L..introEndMs && durationMs > introEndMs + 30_000L) {
+        } else if (!inPip && !isLocked && session.skipSegments.isEmpty() && settings.autoSkipIntro && currentPosMs in 5_000L..introEndMs && durationMs > introEndMs + 30_000L) {
             Button(
                 onClick = {
                     ZuuvioHaptics.perform(view, Haptic.CLICK)
@@ -820,7 +893,7 @@ private fun PlayerContent(
         // Next Episode Floating Pill near end of episode
         val remainingMs = (durationMs - currentPosMs).coerceAtLeast(0L)
         val nextPromptMs = settings.nextEpisodePromptSeconds.coerceIn(10, 90) * 1000L
-        if (!isLocked && nextEpisode != null && durationMs > 60_000L && remainingMs in 1_000L..nextPromptMs) {
+        if (!inPip && !isLocked && activeSkip == null && settings.showNextEpisodeButton && nextEpisode != null && durationMs > 60_000L && remainingMs in 1_000L..nextPromptMs) {
             Button(
                 onClick = { onSelectEpisode(nextEpisode) },
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
@@ -836,7 +909,7 @@ private fun PlayerContent(
         }
 
         // Locked Mode Minimal Unlock Pill
-        if (isLocked && showControls) {
+        if (!inPip && isLocked && showControls) {
             Surface(
                 color = Color.Black.copy(alpha = 0.7f),
                 shape = CircleShape,
@@ -862,7 +935,7 @@ private fun PlayerContent(
 
         // Full Nuvio Player Controls Overlay
         AnimatedVisibility(
-            visible = showControls && !isLocked,
+            visible = !inPip && showControls && !isLocked,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize()
@@ -1388,6 +1461,9 @@ private fun PlayerContent(
                                             RoundedCornerShape(14.dp)
                                         )
                                         .clickable {
+                                            val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                                            liveResumePosMs = pos
+                                            onSaveProgress(pos, exoPlayer.duration.coerceAtLeast(0L))
                                             onSwitchStream(stream)
                                             activeSheet = PlayerSheet.NONE
                                         }

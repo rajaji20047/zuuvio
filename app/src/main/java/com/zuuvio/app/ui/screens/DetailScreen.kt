@@ -346,12 +346,14 @@ fun DetailScreen(
                             }
                         }
 
+                        val firstEp = episodes.firstOrNull()
                         ReikaiDetailActionRow(
-                            primaryLabel = if (item.type == MediaType.SERIES) "Play S${state.selectedSeason}E1" else "Play",
+                            primaryLabel = if (item.type == MediaType.SERIES && firstEp != null) {
+                                "Play S${firstEp.season}E${firstEp.number}"
+                            } else "Play",
                             onPrimary = {
                                 ZuuvioHaptics.perform(view, Haptic.CLICK)
-                                if (item.type == MediaType.SERIES && episodes.isNotEmpty()) {
-                                    val firstEp = episodes.first()
+                                if (item.type == MediaType.SERIES && firstEp != null) {
                                     onFetchEpisodeStreams(firstEp.season, firstEp.number, firstEp.title)
                                 } else {
                                     onFetchMovieStreams()

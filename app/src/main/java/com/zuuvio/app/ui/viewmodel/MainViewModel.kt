@@ -654,6 +654,9 @@ class MainViewModel(
 
     fun savePlaybackProgress(positionMs: Long, durationMs: Long) {
         val session = _activePlayback.value ?: return
+        if (positionMs > 0L) {
+            _activePlayback.update { cur -> cur?.copy(startPositionMs = positionMs) }
+        }
         if (durationMs <= 0L) return
         viewModelScope.launch {
             val profileId = prefsRepo.activeProfileIdFlow.first()
