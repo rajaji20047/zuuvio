@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -140,6 +139,7 @@ import com.zuuvio.app.model.LayoutMode
 import com.zuuvio.app.model.RowPlacement
 import com.zuuvio.app.model.SubtitleColorPreset
 import com.zuuvio.app.model.UserProfile
+import com.zuuvio.app.ui.components.nuvioTopSafePadding
 import com.zuuvio.app.ui.components.rememberNuvioSafeBottomPadding
 import com.zuuvio.app.ui.theme.NuvioBorder
 import com.zuuvio.app.ui.theme.NuvioSurface
@@ -300,7 +300,7 @@ fun SettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(bgColor)
-            .statusBarsPadding()
+            .nuvioTopSafePadding()
     ) {
         // Nuvio Header Row
         Row(

@@ -190,6 +190,7 @@ class MainViewModel(
 
     private val _isSearching = MutableStateFlow(false)
     val isSearching: StateFlow<Boolean> = _isSearching.asStateFlow()
+    private var searchJob: kotlinx.coroutines.Job? = null
 
     private val _detailState = MutableStateFlow(DetailUiState())
     val detailState: StateFlow<DetailUiState> = _detailState.asStateFlow()
@@ -308,16 +309,22 @@ class MainViewModel(
         }
     }
 
-    fun search(query: String) {
-        viewModelScope.launch {
-            if (query.isBlank()) {
-                _searchResults.value = emptyList()
-                return@launch
-            }
+    fun search(query: String, immediate: Boolean = false) {
+        searchJob?.cancel()
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            _isSearching.value = false
+            _searchResults.value = emptyList()
+            return
+        }
+        searchJob = viewModelScope.launch {
             _isSearching.value = true
+            if (!immediate) {
+                kotlinx.coroutines.delay(320L)
+            }
             val currentSettings = prefsRepo.settingsFlow.first()
             val currentAddons = prefsRepo.addonsFlow.first()
-            _searchResults.value = mediaRepo.search(query, currentSettings, currentAddons, activeProfile.value.isKids)
+            _searchResults.value = mediaRepo.search(trimmed, currentSettings, currentAddons, activeProfile.value.isKids)
             _isSearching.value = false
         }
     }

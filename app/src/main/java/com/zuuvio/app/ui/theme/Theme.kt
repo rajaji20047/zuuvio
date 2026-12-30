@@ -11,6 +11,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -39,14 +40,15 @@ fun NuvioTheme(
     val surfaceContainer = if (amoledBlack) Color(0xFF131316) else Color(0xFF1B1D25)
     val surfaceHigh = if (amoledBlack) Color(0xFF1C1C21) else Color(0xFF232631)
     val surfaceHighest = if (amoledBlack) Color(0xFF25252C) else Color(0xFF2B2F3C)
+    val onAccent = if (accentColor.luminance() > 0.48f) Color.Black else Color.White
 
     val colorScheme = darkColorScheme(
         primary = accentColor,
-        onPrimary = Color.White,
+        onPrimary = onAccent,
         primaryContainer = accentColor.copy(alpha = 0.22f),
         onPrimaryContainer = Color.White,
         secondary = accentColor,
-        onSecondary = Color.White,
+        onSecondary = onAccent,
         background = bgColor,
         onBackground = NuvioTextPrimary,
         surface = bgColor,

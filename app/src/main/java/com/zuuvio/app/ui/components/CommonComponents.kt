@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -105,7 +106,7 @@ fun rememberNuvioSafeBottomPadding(extraBottom: Dp = 96.dp): Dp {
 }
 
 fun Modifier.nuvioTopSafePadding(): Modifier =
-    this.statusBarsPadding()
+    this.statusBarsPadding().displayCutoutPadding()
 
 @Composable
 fun ZuuvioAsyncImage(

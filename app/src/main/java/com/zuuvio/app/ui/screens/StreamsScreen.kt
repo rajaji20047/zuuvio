@@ -72,6 +72,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -89,6 +90,7 @@ import com.zuuvio.app.model.StreamSource
 import com.zuuvio.app.model.WatchProgress
 import com.zuuvio.app.ui.components.MediaTitleLogoOrText
 import com.zuuvio.app.ui.components.ZuuvioAsyncImage
+import com.zuuvio.app.ui.components.nuvioTopSafePadding
 import com.zuuvio.app.ui.components.rememberNuvioSafeBottomPadding
 import com.zuuvio.app.ui.theme.NuvioAccentGold
 import com.zuuvio.app.ui.theme.NuvioSurface
@@ -273,7 +275,7 @@ fun StreamsScreen(
                     // Top-left Back Circle
                     Box(
                         modifier = Modifier
-                            .statusBarsPadding()
+                            .nuvioTopSafePadding()
                             .padding(start = 16.dp, top = 10.dp)
                             .size(40.dp)
                             .clip(CircleShape)
@@ -457,9 +459,10 @@ fun StreamsScreen(
             }
 
             // 4. Accent "Play best for this device" Banner Card
-            val bestTarget = filteredStreams.firstOrNull() ?: bestDeviceStream
+            val bestTarget = filteredStreams.firstOrNull()
             if (bestTarget != null) {
                 item(key = "best_device_cta") {
+                    val onAccent = if (accent.luminance() > 0.48f) Color(0xFF0E0E12) else Color.White
                     val bestBadges = StreamRank.badges(bestTarget)
                     val specSummary = buildList {
                         add(bestBadges.qualityLabel)
@@ -491,13 +494,13 @@ fun StreamsScreen(
                                 modifier = Modifier
                                     .size(40.dp)
                                     .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.16f)),
+                                    .background(onAccent.copy(alpha = 0.16f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     Icons.Default.PlayArrow,
                                     contentDescription = null,
-                                    tint = Color(0xFF0E0E12),
+                                    tint = onAccent,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -509,13 +512,13 @@ fun StreamsScreen(
                                     text = "Play best for this device",
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF0E0E12)
+                                    color = onAccent
                                 )
                                 Text(
                                     text = specSummary.ifBlank { bestTarget.addonName },
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium,
-                                    color = Color(0xFF0E0E12).copy(alpha = 0.78f),
+                                    color = onAccent.copy(alpha = 0.82f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )

@@ -8,9 +8,12 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -115,7 +118,7 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 
 private sealed class AppRoute(val route: String, val label: String, val icon: ImageVector? = null) {
-    data object Home : AppRoute("home", "Movies", Icons.Default.Home)
+    data object Home : AppRoute("home", "Home", Icons.Default.Home)
     data object Search : AppRoute("search", "Search", Icons.Default.Search)
     data object Library : AppRoute("library", "Library", Icons.Default.Bookmarks)
     data object ProfileHub : AppRoute("profile_hub", "Profile", Icons.Default.Settings)
@@ -267,8 +270,8 @@ private fun NuvioAppRoot(vm: MainViewModel) {
     val barCollapseConnection = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y < -28f) navBarCollapsed = true
-                else if (available.y > 28f) navBarCollapsed = false
+                if (available.y < -10f) navBarCollapsed = true
+                else if (available.y > 10f) navBarCollapsed = false
                 return Offset.Zero
             }
         }
@@ -338,6 +341,7 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                             backdropUrl = progress.backdropUrl
                         )
                     },
+                    onRefreshHome = vm::refreshHome,
                     onHeroPlay = { item ->
                         vm.openDetail(item)
                         navController.navigate(AppRoute.Detail.route)
@@ -369,7 +373,7 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                     results = searchResults,
                     watchedIds = library.watchedIds,
                     isSearching = isSearching,
-                    onSearch = vm::search,
+                    onSearch = { q, immediate -> vm.search(q, immediate) },
                     onItemClick = { item ->
                         vm.openDetail(item)
                         navController.navigate(AppRoute.Detail.route)
@@ -698,16 +702,22 @@ private fun NuvioAppRoot(vm: MainViewModel) {
         }
 
         val minimizedSession = activePlayback
-        if (isPlayerMinimized && minimizedSession != null && showFloatingBar) {
+        AnimatedVisibility(
+            visible = isPlayerMinimized && minimizedSession != null && showFloatingBar,
+            enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 2 },
+            exit = fadeOut(tween(150)) + slideOutVertically(tween(180)) { it / 2 },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
+                .padding(bottom = if (navBarCollapsed) 84.dp else 94.dp)
+        ) {
+            val session = minimizedSession ?: return@AnimatedVisibility
             Surface(
                 color = NuvioSurfaceElevated,
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(horizontal = 20.dp)
-                    .navigationBarsPadding()
-                    .padding(bottom = 90.dp)
                     .fillMaxWidth()
                     .clickable {
                         vm.expandPlayer()
@@ -720,7 +730,7 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     AsyncImage(
-                        model = minimizedSession.backdropUrl ?: minimizedSession.posterUrl,
+                        model = session.backdropUrl ?: session.posterUrl,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
@@ -730,7 +740,7 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = minimizedSession.title,
+                            text = session.title,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = NuvioTextPrimary,
@@ -738,7 +748,7 @@ private fun NuvioAppRoot(vm: MainViewModel) {
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Tap to resume • ${minimizedSession.subtitleLabel}",
+                            text = "Tap to resume • ${session.subtitleLabel}",
                             fontSize = 11.sp,
                             color = NuvioTextSecondary,
                             maxLines = 1,

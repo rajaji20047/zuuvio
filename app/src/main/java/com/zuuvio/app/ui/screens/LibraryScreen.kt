@@ -56,7 +56,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.zuuvio.app.data.local.DownloadHelper
 import com.zuuvio.app.data.local.DownloadStatusInfo
 import com.zuuvio.app.model.DownloadEntry
@@ -67,6 +66,7 @@ import com.zuuvio.app.model.WatchProgress
 import com.zuuvio.app.ui.components.MediaPosterCard
 import com.zuuvio.app.ui.components.ReikaiGlassCircleIconButton
 import com.zuuvio.app.ui.components.ReikaiTopBar
+import com.zuuvio.app.ui.components.ZuuvioAsyncImage
 import com.zuuvio.app.ui.components.rememberNuvioSafeBottomPadding
 import com.zuuvio.app.ui.theme.NuvioBorder
 import com.zuuvio.app.ui.theme.NuvioSecondary
@@ -283,7 +283,7 @@ fun LibraryScreen(
                             start = 20.dp,
                             top = 16.dp,
                             end = 20.dp,
-                            bottom = rememberNuvioSafeBottomPadding(96.dp)
+                            bottom = rememberNuvioSafeBottomPadding(104.dp)
                         ),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -306,9 +306,11 @@ fun LibraryScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    AsyncImage(
-                                        model = entry.backdropUrl ?: entry.posterUrl,
+                                    ZuuvioAsyncImage(
+                                        primaryUrl = entry.backdropUrl ?: entry.posterUrl,
+                                        fallbackUrl = entry.posterUrl,
                                         contentDescription = entry.title,
+                                        fallbackTitle = entry.title,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
                                             .size(width = 96.dp, height = 58.dp)
@@ -358,7 +360,7 @@ fun LibraryScreen(
                             start = 20.dp,
                             top = 16.dp,
                             end = 20.dp,
-                            bottom = rememberNuvioSafeBottomPadding(96.dp)
+                            bottom = rememberNuvioSafeBottomPadding(104.dp)
                         ),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -376,9 +378,11 @@ fun LibraryScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    AsyncImage(
-                                        model = progress.backdropUrl ?: progress.posterUrl,
+                                    ZuuvioAsyncImage(
+                                        primaryUrl = progress.backdropUrl ?: progress.posterUrl,
+                                        fallbackUrl = progress.posterUrl,
                                         contentDescription = progress.title,
+                                        fallbackTitle = progress.title,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
                                             .size(width = 104.dp, height = 62.dp)

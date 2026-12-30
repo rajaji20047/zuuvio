@@ -30,8 +30,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,8 +55,8 @@ import com.zuuvio.app.ui.components.ReikaiSectionHeader
 import com.zuuvio.app.ui.components.ReikaiTopBar
 import com.zuuvio.app.ui.components.rememberNuvioSafeBottomPadding
 import com.zuuvio.app.ui.theme.NuvioBorder
-import com.zuuvio.app.ui.theme.NuvioPrimary
 import com.zuuvio.app.ui.theme.NuvioSurface
+import com.zuuvio.app.ui.theme.NuvioSurfaceElevated
 import com.zuuvio.app.ui.theme.NuvioTextPrimary
 import com.zuuvio.app.ui.theme.NuvioTextSecondary
 
@@ -64,7 +66,7 @@ fun SearchScreen(
     results: List<MediaItem>,
     watchedIds: Set<String>,
     isSearching: Boolean,
-    onSearch: (String) -> Unit,
+    onSearch: (String, Boolean) -> Unit,
     onItemClick: (MediaItem) -> Unit,
     onItemLongClick: (MediaItem) -> Unit,
     onOpenLanguageFeed: (DiscoveryFeeds.LangFeed) -> Unit = {},
@@ -89,51 +91,70 @@ fun SearchScreen(
             value = query,
             onValueChange = {
                 query = it
-                if (it.length >= 2) onSearch(it)
+                if (it.trim().length >= 2) onSearch(it, false)
+                else if (it.isBlank()) onSearch("", true)
             },
-            placeholder = { Text("Movies, series, public-domain...") },
+            placeholder = { Text("Search movies, series, actors...") },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
                 if (query.isNotEmpty()) {
                     IconButton(onClick = {
                         query = ""
-                        onSearch("")
+                        onSearch("", true)
                     }) {
                         Icon(Icons.Default.Clear, contentDescription = "Clear")
                     }
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(22.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = NuvioSurfaceElevated,
+                unfocusedContainerColor = NuvioSurface,
+                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                unfocusedBorderColor = Color.White.copy(alpha = 0.12f)
+            ),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { onSearch(query) }),
+            keyboardActions = KeyboardActions(onSearch = { onSearch(query, true) }),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
         )
 
         Row(
-            modifier = Modifier.padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            FilterChip(
-                selected = filterType == null,
-                onClick = { filterType = null },
-                shape = CircleShape,
-                label = { Text("All") }
-            )
-            FilterChip(
-                selected = filterType == MediaType.MOVIE,
-                onClick = { filterType = MediaType.MOVIE },
-                shape = CircleShape,
-                label = { Text("Movies") }
-            )
-            FilterChip(
-                selected = filterType == MediaType.SERIES,
-                onClick = { filterType = MediaType.SERIES },
-                shape = CircleShape,
-                label = { Text("Series") }
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = filterType == null,
+                    onClick = { filterType = null },
+                    shape = CircleShape,
+                    label = { Text("All") }
+                )
+                FilterChip(
+                    selected = filterType == MediaType.MOVIE,
+                    onClick = { filterType = MediaType.MOVIE },
+                    shape = CircleShape,
+                    label = { Text("Movies") }
+                )
+                FilterChip(
+                    selected = filterType == MediaType.SERIES,
+                    onClick = { filterType = MediaType.SERIES },
+                    shape = CircleShape,
+                    label = { Text("Series") }
+                )
+            }
+            if (query.isNotBlank() && !isSearching) {
+                Text(
+                    text = "${filtered.size} found",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = NuvioTextSecondary
+                )
+            }
         }
 
         Box(modifier = Modifier.fillMaxSize()) {
@@ -214,12 +235,28 @@ fun SearchScreen(
                     }
                 }
                 filtered.isEmpty() -> {
-                    Text(
-                        text = "No results found for \"$query\"",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = NuvioTextSecondary,
-                        modifier = Modifier.align(Alignment.Center)
-                    )
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = if (results.isNotEmpty() && filterType != null) {
+                                "No ${filterType!!.label.lowercase()} matched \"$query\""
+                            } else {
+                                "No results found for \"${query.trim()}\""
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = NuvioTextSecondary
+                        )
+                        if (results.isNotEmpty() && filterType != null) {
+                            TextButton(onClick = { filterType = null }) {
+                                Text("Show all (${results.size})")
+                            }
+                        }
+                    }
                 }
                 else -> {
                     LazyVerticalGrid(

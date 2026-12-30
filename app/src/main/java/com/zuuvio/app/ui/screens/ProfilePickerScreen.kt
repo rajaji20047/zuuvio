@@ -77,6 +77,7 @@ fun ProfilePickerScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var unlockPromptProfile by remember { mutableStateOf<UserProfile?>(null) }
     var managePinProfile by remember { mutableStateOf<UserProfile?>(null) }
+    var deleteConfirmProfile by remember { mutableStateOf<UserProfile?>(null) }
 
     Column(
         modifier = Modifier
@@ -155,7 +156,7 @@ fun ProfilePickerScreen(
                         }
                         if (profiles.size > 1) {
                             IconButton(
-                                onClick = { onDeleteProfile(profile.id) },
+                                onClick = { deleteConfirmProfile = profile },
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
                                     .size(28.dp)
@@ -377,15 +378,43 @@ fun ProfilePickerScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        onAddProfile(name, selectedEmoji, selectedColor, isKids)
+                        onAddProfile(name.trim(), selectedEmoji, selectedColor, isKids)
                         showCreateDialog = false
-                    }
+                    },
+                    enabled = name.isNotBlank()
                 ) {
                     Text("Create")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showCreateDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (deleteConfirmProfile != null) {
+        val target = deleteConfirmProfile!!
+        AlertDialog(
+            onDismissRequest = { deleteConfirmProfile = null },
+            title = { Text("Delete ${target.name}?") },
+            text = {
+                Text(
+                    text = "This removes this profile's watchlist, collections, and watch history from this device.",
+                    color = NuvioTextSecondary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteProfile(target.id)
+                        deleteConfirmProfile = null
+                    }
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteConfirmProfile = null }) { Text("Cancel") }
             }
         )
     }

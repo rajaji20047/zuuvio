@@ -19,10 +19,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +54,7 @@ import com.zuuvio.app.ui.theme.NuvioSurface
 import com.zuuvio.app.ui.theme.NuvioTextPrimary
 import com.zuuvio.app.ui.theme.NuvioTextSecondary
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     settings: AppSettings,
@@ -63,6 +67,7 @@ fun HomeScreen(
     onOpenCatalogRow: (CatalogRow) -> Unit,
     onResumeProgress: (WatchProgress) -> Unit,
     onProgressLongClick: (WatchProgress) -> Unit,
+    onRefreshHome: () -> Unit = {},
     onHeroPlay: ((MediaItem) -> Unit)? = null,
     onHeroWatchlist: ((MediaItem) -> Unit)? = null,
     onOpenSearch: (() -> Unit)? = null,
@@ -75,17 +80,42 @@ fun HomeScreen(
     val watchedIds = library.watchedIds
     val watchlistIds = library.watchlist.map { it.id }.toSet()
 
-    Box(
+    PullToRefreshBox(
+        isRefreshing = isLoading && (rows.isNotEmpty() || heroItems.isNotEmpty()),
+        onRefresh = onRefreshHome,
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        if (isLoading && rows.isEmpty()) {
+        if (isLoading && rows.isEmpty() && heroItems.isEmpty()) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
                 CircularProgressIndicator(color = accent)
+            }
+        } else if (!isLoading && rows.isEmpty() && heroItems.isEmpty() && library.continueWatching.isEmpty()) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "No catalogs loaded yet",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = NuvioTextPrimary
+                )
+                Text(
+                    text = "Check your connection or active addons/catalogs in Settings.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = NuvioTextSecondary
+                )
+                Button(onClick = onRefreshHome) {
+                    Text("Reload Catalogs", fontWeight = FontWeight.Bold)
+                }
             }
         } else {
             LazyColumn(

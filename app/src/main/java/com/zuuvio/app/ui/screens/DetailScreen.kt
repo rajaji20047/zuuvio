@@ -480,16 +480,40 @@ fun DetailScreen(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
-                                        AsyncImage(
-                                            model = member.profileUrl,
-                                            contentDescription = member.name,
-                                            contentScale = ContentScale.Crop,
+                                        val initials = remember(member.name) {
+                                            member.name.split(" ")
+                                                .filter { it.isNotBlank() }
+                                                .take(2)
+                                                .joinToString("") { it.first().uppercaseChar().toString() }
+                                                .ifBlank { "?" }
+                                        }
+                                        Box(
                                             modifier = Modifier
                                                 .size(66.dp)
                                                 .clip(CircleShape)
-                                                .background(NuvioSurfaceElevated)
-                                                .border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
-                                        )
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        listOf(NuvioSurfaceElevated, NuvioSurface)
+                                                    )
+                                                )
+                                                .border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = initials,
+                                                fontSize = 18.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = NuvioTextSecondary
+                                            )
+                                            if (!member.profileUrl.isNullOrBlank()) {
+                                                AsyncImage(
+                                                    model = member.profileUrl,
+                                                    contentDescription = member.name,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            }
+                                        }
                                         Text(
                                             text = member.name,
                                             fontSize = 12.sp,
